@@ -573,8 +573,9 @@ $("#share-top").onclick = share; $("#share-settings").onclick = share;
 const GIST_DESC = "Job Finder sync data (secret - do not share)", GIST_FILE = "jobfinder-sync.json";
 async function gh(path, opts = {}) {
   const res = await fetch("https://api.github.com" + path, { ...opts, headers: { Authorization: "Bearer " + sync.token, Accept: "application/vnd.github+json", "Content-Type": "application/json" } });
-  if (res.status === 401) throw new Error("GitHub didn't accept that key. Check it and try again.");
-  if (!res.ok) throw new Error("GitHub said: " + res.status);
+  if (res.status === 401) throw new Error("GitHub didn't accept that key. It may be mistyped, expired, or deleted. Make a new one with Get my key.");
+  if (res.status === 403 || res.status === 404) throw new Error("That key can't save notes. Make a new key with Get my key and be sure the \"gist\" box is ticked (and don't use a fine-grained token).");
+  if (!res.ok) throw new Error("GitHub said: " + res.status + ". Try Sync now again in a minute.");
   return res.json();
 }
 function merge(a, b) {
@@ -605,7 +606,9 @@ async function doSync(loud) {
     state = merged; saveState(true);
     sync.last = Date.now(); saveSync();
     if (changedHere) { if (prefs().words) { showApp(); refresh(); } }
-    setSyncState("✓ Sync is on. Last synced " + new Date(sync.last).toLocaleTimeString(), true);
+    let who = sync.login;
+    if (!who) { try { who = (await gh("/user")).login; sync.login = who; saveSync(); } catch { who = ""; } }
+    setSyncState("✓ Sync is on" + (who ? " (GitHub: " + who + ")" : "") + ". Last synced " + new Date(sync.last).toLocaleTimeString(), true);
     if (loud) toast("Synced ✓");
   } catch (e) { setSyncState("⚠ " + e.message, false); if (loud) toast(e.message); }
   finally { syncing = false; renderHeader(); }
