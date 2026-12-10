@@ -5,6 +5,9 @@
   "radiusMiles": 25,
   "jobType": "part-time",
 
+  "_hardFiltersHelp": "Jobs that break these rules are thrown out completely. Change true to false to turn a rule off.",
+  "hardFilters": { "noFullTime": true, "noExperienceNeeded": true },
+
   "searchWords": ["IT help desk", "IT support", "computer technician", "tech support"],
 
   "_townsHelp": "Nearby towns with their map position, used to work out distance when a job gives only a town name.",
