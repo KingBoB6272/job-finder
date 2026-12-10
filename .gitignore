@@ -1,0 +1,5 @@
+# Never upload personal info
+my-info.json
+*private*
+__pycache__/
+.claude/
