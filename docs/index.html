@@ -131,6 +131,12 @@
             <option value="pay">Highest pay first</option>
           </select>
         </div>
+        <button class="btn primary full" id="search-now">🔄 Search now</button>
+        <div id="search-progress" class="search-progress" hidden>
+          <progress id="search-bar" max="1" value="0"></progress>
+          <div id="search-text" aria-live="polite">Starting…</div>
+        </div>
+        <div id="search-result" class="search-result" hidden></div>
         <div class="chips" role="tablist" aria-label="Which jobs to show">
           <button class="chip on" data-filter="best">⭐ Best fits</button>
           <button class="chip" data-filter="near">📍 Near me</button>
@@ -141,7 +147,9 @@
 
         <section class="panel" id="quick">
           <h2>Search more job sites</h2>
-          <p class="hint">These open each site already searched for you.</p>
+          <p class="hint">Each button opens that site already searched for you: your job title, your area and distance, and only jobs posted in the last day. (Job Finder can't read those sites itself; their rules don't allow it.)</p>
+          <div id="title-searches" class="title-searches"></div>
+          <h3>More job sites</h3>
           <select id="quick-word" class="full-select" aria-label="Job to search for"></select>
           <div id="quick-buttons" class="grid-buttons"></div>
           <div id="career-wrap" hidden>
@@ -149,7 +157,7 @@
             <div id="career-buttons" class="grid-buttons"></div>
           </div>
         </section>
-        <p class="credits">Job listings from Remotive, Remote OK, Jobicy, Himalayas, Arbeitnow and employer job boards. Every Apply button goes to the original posting.</p>
+        <p class="credits">Job listings from Remotive, Remote OK, Jobicy, Himalayas, Arbeitnow, and employers' own public job lists. Every Apply button goes to the original posting.</p>
       </section>
 
       <!-- MY JOBS -->
@@ -195,6 +203,25 @@
             <button class="btn primary" id="edit-prefs">Change my search</button>
             <button class="btn" id="new-resume">Upload a new resume</button>
           </div>
+        </div>
+        <div class="panel" id="match-panel">
+          <h2>🎯 Match settings</h2>
+          <p class="hint">Decide how picky Job Finder is. Changes apply right away.</p>
+          <label for="m-min">Lowest match score to show: <b id="m-min-val">40</b></label>
+          <input type="range" id="m-min" min="0" max="90" step="5" value="40">
+          <p class="hint">Higher = fewer jobs that fit better. "All" on the Jobs page still shows everything.</p>
+          <label for="m-never">Never show jobs with these words</label>
+          <input id="m-never" placeholder="Example: sales, commission, door to door">
+          <label for="m-must">Only show jobs with at least one of these words (leave empty for any)</label>
+          <input id="m-must" placeholder="Example: computer, help desk">
+          <label class="switch"><input type="checkbox" id="m-manager"><span>Show manager and supervisor jobs</span></label>
+          <label class="switch"><input type="checkbox" id="m-degree"><span>I have a college degree (shows jobs that require one)</span></label>
+          <p class="hint" style="margin-top:12px"><b>Licenses I have</b> (jobs that need a license you don't have are hidden):</p>
+          <div id="m-licenses" class="pick-chips"></div>
+          <h3 style="margin-top:16px">My employer job boards</h3>
+          <p class="hint">Paste the job-board link of any employer that uses Greenhouse, Lever, Ashby, SmartRecruiters or Paylocity. Search now will check it too.</p>
+          <div id="m-boards"></div>
+          <div class="row"><input id="m-board-url" placeholder="https://jobs.lever.co/company"><button class="btn" id="m-board-add">Add</button></div>
         </div>
         <div class="panel">
           <h2>Share Job Finder</h2>
@@ -263,6 +290,7 @@
   </dialog>
 
   <script src="resume.js"></script>
+  <script src="search.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
