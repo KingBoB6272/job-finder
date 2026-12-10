@@ -1,0 +1,32 @@
+name: Daily job search
+
+on:
+  schedule:
+    - cron: "0 11 * * *"   # every day at 5 AM Mississippi time (11:00 UTC)
+  workflow_dispatch:        # lets you press "Run workflow" on GitHub any time
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-jobs
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Find today's jobs
+        run: python scripts/fetch_jobs.py
+      - name: Save the new job list
+        run: |
+          git config user.name "job-finder-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/jobs.json
+          git diff --cached --quiet || git commit -m "Daily job list $(date -u +%F)"
+          git push
