@@ -16,6 +16,7 @@ const prof = () => state.profile.data || {};
 let feed = { jobs: [], careerAreas: [], sources: {} };
 let ranked = [];             // jobs after this person's filters, with scores
 let filter = "best", mineFilter = "saved", shown = 30;
+let newFirst = false, lastSearch = null;   // after "Search now": new jobs go to the top
 let draft = null;            // setup form while it's being filled in
 
 // ---------- helpers ----------
@@ -241,7 +242,7 @@ $("#step-2").addEventListener("submit", async (e) => {
   const hours = getRadio("hours");
   state.prefs = {
     t: Date.now(),
-    data: { words: [...draft.wants], skills: [...draft.skills], place, where, hours, radius: +$("#p-radius").value,
+    data: { ...prefs(), words: [...draft.wants], skills: [...draft.skills], place, where, hours, radius: +$("#p-radius").value,
       noExp: $("#p-noexp").checked, volunteer: $("#p-volunteer").checked },
   };
   // Fill the apply kit from the resume, without wiping answers the person already typed.
@@ -263,17 +264,86 @@ $("#step-2").addEventListener("submit", async (e) => {
 });
 
 // ---------- ranking ----------
-const STOP = new Set(["and", "the", "for", "job", "jobs", "work", "a", "an", "of", "in", "to", "or", "time", "part", "full"]);
+// Common words that say nothing about the kind of job. They never count as a match.
+const STOP = new Set(("a an and or the of in on at to for with from by as is are be our your you we will this that its job jobs work working " +
+  "worker workers team teams experience experienced position positions role roles opportunity company skill skills ability abilities " +
+  "strong excellent good great new full part time hour hours day days week level entry associate associates staff member members " +
+  "person people support services service general various other duties responsibilities required preferred plus must years year " +
+  "helping assist needed needs including include environment based fast paced self motivated").split(" "));
+// Words that are part of a job title but too common to match on alone (an "IT Support" search shouldn't match "Sales Support").
+const WEAK = new Set(["help", "desk", "support", "service", "services", "assistant", "associate", "specialist", "representative", "rep", "agent", "technician", "tech", "coordinator", "clerk", "operator", "analyst", "officer", "worker", "aide", "attendant", "advisor"]);
+// Soft skills almost every job lists: they never count as a skill match.
+const SOFT = /^(communication|communications|teamwork|team player|leadership|problem solving|problem-solving|time management|organization|organizational|attention to detail|detail oriented|customer focused|multitasking|multi-tasking|adaptability|flexibility|work ethic|reliable|dependable|hard working|hardworking|punctual|critical thinking|interpersonal|interpersonal skills|self motivated|fast learner|quick learner|positive attitude|professionalism|creativity|collaboration|motivated|friendly|honest)$/i;
+const IT_DESK = ["help desk", "helpdesk", "service desk", "desktop support", "it support", "tech support", "technical support", "computer support", "it technician", "computer technician", "pc technician", "end user support", "it specialist"];
+const SYN = { "help desk": IT_DESK, "it support": IT_DESK, "tech support": IT_DESK, "technical support": IT_DESK, "it technician": IT_DESK, "desktop support": IT_DESK };
+const wordRe = (w) => new RegExp("(^|[^a-z0-9+#])" + esc(w) + "($|[^a-z0-9+#])", "i");
+const has = (text, w) => wordRe(w.toLowerCase()).test(text);
+const listOf = (v) => (Array.isArray(v) ? v : String(v || "").split(/[,;\n]+/)).map((x) => x.trim()).filter(Boolean);
+const DEFAULT_MIN = 40;
+function myDegree() { const pr = prefs(); return pr.hasDegree != null ? pr.hasDegree : /bachelor|associate'?s|b\.?s\.?|b\.?a\.?|degree|college graduate/i.test(prof().education || ""); }
+function myLicenses() {
+  const pr = prefs(); if (Array.isArray(pr.licenses)) return pr.licenses;
+  const t = [prof().skills, prof().education, prof().workHistory].join(" ");
+  return JobSearch.LICENSE_NAMES.filter((n) => ({ CDL: /\bcdl\b/i, CNA: /\bcna\b|certified nursing/i, "Nursing (RN)": /\bregistered nurse\b|\brn\b/, "Nursing (LPN)": /\blpn\b/i, Teaching: /teaching licen|educator licen/i }[n] || /^$/).test(t));
+}
+// Turn a wanted job title into the pieces we look for.
+function titleTerms(w) {
+  const label = w.trim();
+  w = label.toLowerCase();
+  const toks = w.split(/[\s/,-]+/).filter((t) => t.length > 1 && !STOP.has(t));
+  const strong = toks.filter((t) => !WEAK.has(t));
+  const alts = [...new Set(Object.entries(SYN).filter(([k]) => has(w, k)).flatMap(([, v]) => v))];
+  return { phrase: w, label, toks, strong, alts };
+}
+function fitOf(j, titles, skills, pr) {
+  const title = j.title.toLowerCase(), text = title + " " + (j.desc || "").toLowerCase();
+  let best = 0, matchedTitle = "";
+  for (const t of titles) {
+    let m = 0;
+    if (has(title, t.phrase)) m = 60;
+    else if (t.toks.length && t.toks.every((k) => has(title, k))) m = 52;
+    else if (t.alts.some((a) => has(title, a))) m = 48;
+    else if (t.strong.length && t.strong.every((k) => has(title, k))) m = 40;
+    else if (t.strong.length && t.strong.filter((k) => has(title, k)).length >= Math.min(2, t.strong.length)) m = 28;
+    else if (has(text, t.phrase)) m = 14;
+    if (m > best) { best = m; matchedTitle = t.label + " (title)"; }
+  }
+  const hits = skills.filter((s) => has(text, s));
+  let s = best + Math.min(30, hits.length * 7);
+  const why = [];
+  if (best >= 28) why.push(matchedTitle);
+  why.push(...hits.filter((h) => !matchedTitle.toLowerCase().startsWith(h)).slice(0, 4));
+  // Jobs that match neither a wanted title nor at least 2 real skills are not a fit, whatever else is true.
+  if (best < 28 && hits.length < 2) s = Math.min(s, 20);
+  else {
+    if (j.entry && pr.noExp) s += 8;
+    if (pr.hours === "part" && j.partTime) s += 6;
+    if (pr.hours === "full" && j.fullTime) s += 4;
+    if (j.local) s += Math.round(12 * (1 - Math.min(1, j.miles / (pr.radius || 25))));
+    if (j.posted && (Date.now() - new Date(j.posted)) / 864e5 < 4) s += 4;
+    if (j.pay) s += 2;
+  }
+  return { score: Math.max(0, Math.min(100, s)), why, hits };
+}
 function rank() {
-  const pr = prefs(), words = (pr.words || []).map((w) => w.toLowerCase());
-  const home = pr.place;
+  const pr = prefs(), home = pr.place;
+  const titles = listOf(pr.words).map(titleTerms);
+  const skills = [...new Set(listOf(pr.skills).map((s) => s.toLowerCase()))].filter((s) => s.length > 1 && !STOP.has(s) && !SOFT.test(s));
+  const never = listOf(pr.never).map((w) => w.toLowerCase()), must = listOf(pr.must).map((w) => w.toLowerCase());
+  const degree = myDegree(), lics = new Set(myLicenses());
   const out = [];
   for (const j0 of feed.jobs) {
     const j = { ...j0 };
+    const text = (j.title + " " + j.company + " " + (j.desc || "")).toLowerCase();
     // hard filters this person chose
     if (pr.hours === "part" && j.fullTime) continue;
     if (pr.noExp && j.needsExp) continue;
+    if (!pr.showManager && (j.manager || j.senior)) continue;
+    if (j.needsDegree && !degree) continue;
+    if ((j.license || []).some((l) => !lics.has(l))) continue;
     if (pr.volunteer === false && j.volunteer) continue;
+    if (never.some((w) => has(text, w))) continue;
+    if (must.length && !must.some((w) => has(text, w))) continue;
     if (j.remote) { if (pr.where === "local") continue; }
     else {
       if (pr.where === "remote" || !home || j.lat == null) continue;
@@ -281,32 +351,19 @@ function rank() {
       if (j.miles > (pr.radius || 25)) continue;
       j.local = true;
     }
-    // how well it fits
-    const title = " " + j.title.toLowerCase() + " ", text = title + " " + (j.desc || "").toLowerCase();
-    let s = 0, why = [], match = 0;
-    for (const w of words) {
-      const toks = w.split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t));
-      if (title.includes(w)) match = Math.max(match, 50);
-      else if (toks.length && toks.every((t) => new RegExp("\\b" + esc(t)).test(title))) match = Math.max(match, 42);
-      else if (toks.some((t) => t.length > 2 && new RegExp("\\b" + esc(t)).test(title))) match = Math.max(match, 25);
-      else if (text.includes(w)) match = Math.max(match, 12);
-    }
-    s += match;
-    if (match >= 42) why.push("matches the jobs you want");
-    j.hits = skillHits(j);
-    s += Math.min(20, j.hits.length * 5);
-    if (pr.noExp && j.entry) { s += 10; why.push("good for beginners"); }
-    if (pr.hours === "part" && j.partTime) { s += 10; why.push("part-time"); }
-    if (pr.hours === "full" && j.fullTime) s += 5;
-    if (j.local) { s += 15; why.push("close to home"); }
-    if (j.pay) s += 3;
-    if (match < 25) s = Math.min(s, 22);
-    j.score = Math.max(0, Math.min(100, s));
-    j.why = why;
+    const f = fitOf(j, titles, skills, pr);
+    j.score = f.score; j.hits = f.hits;
+    const bits = [];
+    if (f.why.length) bits.push("Matches: " + f.why.join(", "));
+    bits.push(j.local ? j.miles + " mi away" : "remote");
+    if (pr.hours === "part" && j.partTime) bits.push("part-time");
+    if (j.entry) bits.push("beginner friendly");
+    j.reason = bits.join(" · ");
     out.push(j);
   }
   ranked = out;
 }
+const minScore = () => (prefs().minScore != null ? prefs().minScore : DEFAULT_MIN);
 
 // ---------- job cards ----------
 const status = (id) => (state.jobs[id] && state.jobs[id].s) || "";
@@ -344,7 +401,7 @@ function card(job) {
   const tone = sc == null ? "" : sc >= 55 ? "hi" : sc >= 35 ? "mid" : "lo";
   const note = el("div", { class: "note", hidden: true });
   const hours = job.partTime && !job.fullTime ? "Part-time" : job.fullTime ? "Full-time" : job.type ? job.type.replace(/\b\w/g, (c) => c.toUpperCase()) : "";
-  const isNew = feed.updated && job.firstSeen === feed.updated.slice(0, 10);
+  const isNew = job.fresh || (feed.updated && job.firstSeen === feed.updated.slice(0, 10));
   const noteBtn = el("button", {
     class: "mini", onclick: () => {
       if (note.hidden) {
@@ -370,7 +427,7 @@ function card(job) {
       hours ? el("span", { class: "pill" }, "🕒 " + hours) : null,
       job.entry ? el("span", { class: "pill green" }, "🌱 Beginner friendly") : null,
       job.posted ? el("span", { class: "pill muted" }, "📅 " + ago(job.posted)) : null),
-    job.hits && job.hits.length ? el("div", { class: "hits" }, el("span", { class: "hits-label" }, "Your skills:"), job.hits.slice(0, 5).map((h) => el("span", { class: "hit" }, "✓ " + h))) : null,
+    job.reason ? el("div", { class: "reason" }, "💡 " + job.reason) : null,
     s === "queued" ? claudeBox(job) : null,
     ...repliesFor(job.id).map((r) => el("div", { class: "claude-status " + (REPLY_WORDS[r.kind] || REPLY_WORDS.other)[1] },
       "📬 " + (REPLY_WORDS[r.kind] || REPLY_WORDS.other)[0], el("div", { style: "font-weight:500" }, r.summary))),
@@ -389,22 +446,33 @@ function card(job) {
 function renderJobs() {
   const list = $("#job-list"); list.replaceChildren();
   const q = $("#q").value.trim().toLowerCase();
-  const pick = { best: (j) => j.score >= 35, near: (j) => j.local, remote: (j) => j.remote, all: () => true }[filter];
+  const min = minScore();
+  const pick = { best: (j) => j.score >= min, near: (j) => j.local && j.score >= min, remote: (j) => j.remote && j.score >= min, all: () => true }[filter];
   let jobs = ranked.filter((j) => !["hidden", "applied", "queued"].includes(status(j.id)) && pick(j));
   if (q) jobs = jobs.filter((j) => (j.title + " " + j.company + " " + (j.desc || "")).toLowerCase().includes(q));
   const sort = $("#sort").value;
-  jobs.sort(sort === "new" ? (a, b) => (b.posted || "").localeCompare(a.posted || "")
+  const order = sort === "new" ? (a, b) => (b.posted || "").localeCompare(a.posted || "")
     : sort === "pay" ? (a, b) => (b.payYear || 0) - (a.payYear || 0) || b.score - a.score
-      : (a, b) => (b.local === true) - (a.local === true) || b.score - a.score);
+      : (a, b) => (b.local === true) - (a.local === true) || b.score - a.score;
+  jobs.sort(newFirst ? (a, b) => (!!b.fresh - !!a.fresh) || order(a, b) : order);
+  const banner = $("#search-result");
+  if (lastSearch) {
+    const fresh = jobs.filter((j) => j.fresh).length;
+    banner.hidden = false;
+    banner.replaceChildren(el("b", {}, lastSearch.newCount ? `🎉 ${lastSearch.newCount} new job${lastSearch.newCount > 1 ? "s" : ""} found` : "No new jobs since the last check"),
+      el("span", {}, ` · checked ${lastSearch.checked} sources` + (lastSearch.failed.length ? ` · ${lastSearch.failed.length} skipped (not answering): ${lastSearch.failed.join(", ")}` : "") +
+        (lastSearch.newCount ? (fresh ? ` · ${fresh} of them fit your search and are shown first` : " · none of them fit your search filters") : "")));
+  } else banner.hidden = true;
   if (!jobs.length) {
     const pr = prefs();
     list.append(el("div", { class: "empty" },
       el("div", { class: "empty-icon" }, "🔍"),
       el("h3", {}, q ? "No jobs match that search" : filter === "near" ? "No jobs near you in today's list" : "No matches here yet"),
-      el("p", {}, filter === "near" || filter === "best"
-        ? "Most nearby jobs live on the big job sites. Use the buttons below to search them for you — or tap All."
-        : "Try All, or change your search in Settings."),
-      pr.noExp || pr.hours === "part" ? el("p", { class: "hint" }, "Your filters: " + [pr.hours === "part" ? "part-time only" : "", pr.noExp ? "no experience needed" : ""].filter(Boolean).join(", ") + ".") : null));
+      el("p", {}, filter === "all"
+        ? "Nothing passes your filters right now. You can loosen them in Settings → Match settings."
+        : `No job scores ${minScore()} or more right now. Tap 🔄 Search now, try All, or use the job-site buttons below.`),
+      el("p", { class: "hint" }, "Your filters: " + [pr.hours === "part" ? "part-time only" : "", pr.noExp ? "no experience needed" : "",
+        pr.showManager ? "" : "no manager jobs", `match score ${minScore()}+`, listOf(pr.never).length ? "never: " + listOf(pr.never).join(", ") : ""].filter(Boolean).join(", ") + ".")));
     return;
   }
   jobs.slice(0, shown).forEach((j) => list.append(card(j)));
@@ -523,17 +591,34 @@ function renderMine() {
 }
 
 // ---------- quick search + local employers ----------
+// Links to the big job sites, already filled in: job title, place, distance, part-time, last 24 hours.
+function siteLinks() {
+  const pr = prefs(), place = pr.place, remoteOnly = pr.where === "remote";
+  const where = remoteOnly ? "Remote" : place ? place.name : "", r = pr.radius || 25, pt = pr.hours === "part", q = encodeURIComponent;
+  const w2 = (w) => w + (pt ? " part time" : "") + (pr.noExp ? " entry level" : "");
+  return {
+    Indeed: (w) => `https://www.indeed.com/jobs?q=${q(w + (pr.noExp ? " entry level" : ""))}&l=${q(where)}` + (remoteOnly ? "" : `&radius=${r}`) + "&fromage=1" + (pt ? "&sc=0kf%3Ajt%28parttime%29%3B" : "") + "&sort=date",
+    ZipRecruiter: (w) => `https://www.ziprecruiter.com/jobs-search?search=${q(w2(w))}&location=${q(where)}` + (remoteOnly ? "" : `&radius=${r}`) + "&days=1",
+    "Google Jobs": (w) => `https://www.google.com/search?q=${q(w2(w) + " jobs" + (remoteOnly ? " remote" : where ? " near " + where : ""))}&ibp=htl;jobs&htichips=date_posted:today`,
+    LinkedIn: (w) => `https://www.linkedin.com/jobs/search/?keywords=${q(w)}&location=${q(remoteOnly ? "United States" : where)}` + (remoteOnly ? "&f_WT=2" : `&distance=${r}`) + "&f_TPR=r86400" + (pt ? "&f_JT=P" : "") + (pr.noExp ? "&f_E=1%2C2" : "") + "&sortBy=DD",
+  };
+}
 function renderQuick() {
   const pr = prefs(), words = pr.words && pr.words.length ? pr.words : ["jobs"];
   const select = $("#quick-word");
   select.replaceChildren(...words.map((w) => el("option", { value: w }, "Search for: " + w)));
   const place = pr.place, where = place ? place.name : "", zip = place ? place.zip : "", r = pr.radius || 25;
-  const pt = pr.hours === "part", q = encodeURIComponent;
+  const q = encodeURIComponent;
+  const big = siteLinks();
+  // One row per top job title: each site button, plus one that opens all four.
+  $("#title-searches").replaceChildren(...words.slice(0, 5).map((w) => el("div", { class: "title-row" },
+    el("div", { class: "title-row-head" }, el("b", {}, w),
+      el("button", { class: "btn primary small", onclick: () => {
+        for (const f of Object.values(big)) window.open(f(w), "_blank", "noopener");
+        toast("Opening 4 searches for " + w + ". If only one opens, allow pop-ups for this site.", 4500);
+      } }, "Open all 4 ↗")),
+    el("div", { class: "grid-buttons four" }, Object.entries(big).map(([name, f]) => el("a", { class: "btn", href: f(w), target: "_blank", rel: "noopener" }, name + " ↗"))))));
   const links = [
-    ["Indeed", (w) => `https://www.indeed.com/jobs?q=${q(w)}&l=${q(where)}&radius=${r}` + (pt ? "&sc=0kf%3Ajt%28parttime%29%3B" : "")],
-    ["Google Jobs", (w) => `https://www.google.com/search?q=${q(w + (pt ? " part time" : "") + " jobs" + (where ? " near " + where : ""))}&ibp=htl;jobs`],
-    ["ZipRecruiter", (w) => `https://www.ziprecruiter.com/jobs-search?search=${q(w)}&location=${q(where)}&radius=${r}`],
-    ["LinkedIn", (w) => `https://www.linkedin.com/jobs/search/?keywords=${q(w)}&location=${q(where)}&distance=${r}` + (pt ? "&f_JT=P" : "")],
     ["Snagajob (hourly jobs)", (w) => `https://www.snagajob.com/search?q=${q(w)}&w=${q(zip)}&radius=${r}`],
     ["USAJOBS (government)", (w) => `https://www.usajobs.gov/search/results/?k=${q(w)}&l=${q(where)}&r=${r}`],
   ];
@@ -548,12 +633,86 @@ function renderQuick() {
   if (areas.length) $("#career-title").textContent = "Big employers on the " + areas[0].area;
 }
 
+// ---------- match settings ----------
+function setPref(patch) {
+  state.prefs = { data: { ...prefs(), ...patch }, t: Date.now() };
+  saveState(); rank(); renderHeader(); renderJobs(); renderPrefs(); renderMatch();
+}
+function renderMatch() {
+  const pr = prefs(), min = minScore();
+  $("#m-min").value = min; $("#m-min-val").textContent = min;
+  if (document.activeElement !== $("#m-never")) $("#m-never").value = listOf(pr.never).join(", ");
+  if (document.activeElement !== $("#m-must")) $("#m-must").value = listOf(pr.must).join(", ");
+  $("#m-manager").checked = !!pr.showManager;
+  $("#m-degree").checked = myDegree();
+  const mine = new Set(myLicenses());
+  $("#m-licenses").replaceChildren(...JobSearch.LICENSE_NAMES.map((n) => el("button", { type: "button", class: "pick" + (mine.has(n) ? " on" : ""),
+    onclick: () => { mine.has(n) ? mine.delete(n) : mine.add(n); setPref({ licenses: [...mine] }); } }, (mine.has(n) ? "✓ " : "") + n)));
+  $("#m-boards").replaceChildren(...(pr.boards || []).map((b, i) => el("div", { class: "pref-row" }, el("b", {}, b.name), el("span", {}, b.type + " "),
+    el("button", { class: "mini no", onclick: () => setPref({ boards: pr.boards.filter((_, k) => k !== i) }) }, "Remove"))));
+}
+$("#m-min").oninput = (e) => { $("#m-min-val").textContent = e.target.value; };
+$("#m-min").onchange = (e) => setPref({ minScore: +e.target.value });
+$("#m-never").onchange = (e) => setPref({ never: listOf(e.target.value) });
+$("#m-must").onchange = (e) => setPref({ must: listOf(e.target.value) });
+$("#m-manager").onchange = (e) => setPref({ showManager: e.target.checked });
+$("#m-degree").onchange = (e) => setPref({ hasDegree: e.target.checked });
+$("#m-board-add").onclick = () => {
+  const b = JobSearch.parseBoard($("#m-board-url").value);
+  if (!b) { toast("That link isn't a Greenhouse, Lever, Ashby, SmartRecruiters or Paylocity job board"); return; }
+  setPref({ boards: [...(prefs().boards || []).filter((x) => !(x.type === b.type && x.id === b.id)), b] });
+  $("#m-board-url").value = ""; toast("Added. 🔄 Search now will check " + b.name);
+};
+
+// ---------- Search now ----------
+const LIVE_KEY = "jf.live";
+const jobKey = (j) => JobSearch.norm(j.company) + "|" + JobSearch.norm(j.title) + "|" + (j.remote ? "remote" : JobSearch.norm(j.location));
+function addJobs(list, markFresh) {
+  const byId = new Set(feed.jobs.map((j) => j.id)), byKey = new Set(feed.jobs.map(jobKey)), byUrl = new Set(feed.jobs.map((j) => j.url));
+  let added = 0;
+  for (const j of list) {
+    const k = jobKey(j);
+    if (byId.has(j.id) || byKey.has(k) || byUrl.has(j.url)) continue;   // same job from another source
+    if (markFresh) j.fresh = true;
+    feed.jobs.push(j); byId.add(j.id); byKey.add(k); byUrl.add(j.url); added++;
+  }
+  return added;
+}
+async function searchNow() {
+  const btn = $("#search-now"), box = $("#search-progress");
+  btn.disabled = true; box.hidden = false;
+  const before = new Set(feed.jobs.map((j) => j.id)), beforeKeys = new Set(feed.jobs.map(jobKey));
+  const res = await JobSearch.searchNow({
+    words: listOf(prefs().words), myBoards: prefs().boards || [], liveBoards: feed.liveBoards || [], towns: feed.towns || {},
+    onStep: (done, total, text) => { $("#search-bar").max = total; $("#search-bar").value = done; $("#search-text").textContent = `${text} (${done}/${total})`; },
+  });
+  if (res.feed && res.feed.jobs) {
+    const live = feed.jobs.filter((j) => j.live);
+    feed = res.feed;
+    for (const j of feed.jobs) if (!before.has(j.id) && !beforeKeys.has(jobKey(j))) j.fresh = true;
+    addJobs(live, false);
+  }
+  res.jobs.forEach((j) => { j.live = true; });
+  addJobs(res.jobs.filter((j) => !before.has(j.id) && !beforeKeys.has(jobKey(j))), true);
+  try { localStorage.setItem(LIVE_KEY, JSON.stringify({ t: Date.now(), jobs: feed.jobs.filter((j) => j.live).slice(0, 600) })); } catch { /* storage full: fine */ }
+  const newCount = feed.jobs.filter((j) => j.fresh).length;
+  lastSearch = { newCount, failed: res.failed, checked: res.checked };
+  newFirst = true; btn.disabled = false; box.hidden = true;
+  rank(); shown = 30; renderHeader(); renderJobs(); renderQuick(); renderFeedStatus();
+  toast(newCount ? `🎉 Found ${newCount} new job${newCount > 1 ? "s" : ""}. New ones that fit you are at the top.` : "No new jobs since the last check.", 4500);
+}
+$("#search-now").onclick = () => searchNow().catch(() => { $("#search-now").disabled = false; $("#search-progress").hidden = true; toast("Search stopped. Check your internet and try again."); });
+function loadLive() {
+  const live = load(LIVE_KEY, null);
+  if (live && Date.now() - live.t < 12 * 36e5) addJobs(live.jobs.map((j) => ({ ...j, fresh: false })), false);
+}
+
 // ---------- header, settings ----------
 function renderHeader() {
   $("#greeting").textContent = firstName() ? `Hi, ${firstName()} 👋` : "Job Finder";
   const s = $("#status");
   if (!feed.updated) { s.textContent = "Couldn't load jobs. Check your internet."; return; }
-  const best = ranked.filter((j) => j.score >= 35 && !["hidden", "applied"].includes(status(j.id))).length;
+  const best = ranked.filter((j) => j.score >= minScore() && !["hidden", "applied", "queued"].includes(status(j.id))).length;
   const d = new Date(feed.updated), old = (Date.now() - d) / 36e5 > 30;
   s.textContent = `${best} good matches today · updated ${d.toLocaleDateString([], { month: "short", day: "numeric" })}` + (old ? " ⚠ list is old" : "") + (sync.token ? " · synced" : "");
 }
@@ -578,7 +737,7 @@ function renderFeedStatus() {
   const m = location.hostname.match(/^([\w-]+)\.github\.io$/);
   if (m) box.append(el("a", { class: "btn", href: `https://github.com/${m[1]}/${location.pathname.split("/")[1]}/actions`, target: "_blank", rel: "noopener" }, "See the daily search robot ↗"));
 }
-function refresh() { rank(); shown = 30; renderHeader(); renderJobs(); renderMine(); renderKit(); renderQuick(); renderPrefs(); renderFeedStatus(); }
+function refresh() { rank(); shown = 30; renderHeader(); renderJobs(); renderMine(); renderKit(); renderQuick(); renderPrefs(); renderMatch(); renderFeedStatus(); }
 
 function go(view) {
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.view === view));
@@ -707,6 +866,7 @@ async function start() {
   $("#claude-mode").checked = claudeOn();
   try { feed = await (await fetch("jobs.json?d=" + Date.now(), { cache: "no-store" })).json(); }
   catch { /* offline: the service worker may still have yesterday's list */ }
+  feed.jobs = feed.jobs || []; loadLive();
   if (prefs().words && prefs().words.length) { showApp(); refresh(); }
   else if (Object.keys(prof()).length) startDraft({ firstName: prof().firstName, lastName: prof().lastName, zip: prof().zip, ideas: ["IT help desk", "IT support", "technical support", "customer service"], skills: (prof().skills || "").split(/[,;\n]+/).map((x) => x.replace(/^[^:]*:/, "").trim()).filter((x) => x && x.length < 40).slice(0, 20) }, false);
   else showSetup(1);
