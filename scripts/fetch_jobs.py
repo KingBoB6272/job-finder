@@ -50,6 +50,9 @@ def iso(value):
             if v > 1e12:
                 v /= 1000
             return datetime.fromtimestamp(v, tz=timezone.utc).strftime("%Y-%m-%d")
+        m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})", str(value).strip())
+        if m:
+            return f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
         return datetime.fromisoformat(str(value).replace("Z", "+00:00")[:19]).strftime("%Y-%m-%d")
     except Exception:
         try:
@@ -112,19 +115,55 @@ SENIOR_LEVELS = re.compile(r"senior|mid[\s-]?(?:senior|level|weight)|experienced
 ENTRY = re.compile(r"entry[\s-]?level|no experience|junior|\bjr\.?\b|intern(ship)?\b|trainee|apprentice|we will train|will train|student", re.I)
 
 
+MANAGER = re.compile(r"\b(manager|supervisor|director|superintendent|principal|head of|chief|foreman|vice president|vp)\b", re.I)
+DEGREE = re.compile(r"\b(bachelor'?s|master'?s|ph\.?d|doctorate|b\.?s\.?n|associate'?s degree|college degree|"
+                    r"(?:4|four)[\s-]year degree|degree (?:is )?required|degree in|b\.?[as]\.? degree)\b", re.I)
+# License a job needs: (name shown to the person, pattern in the job's text, pattern in its title)
+LICENSES = [
+    ("CDL", r"\bcdl\b|commercial driver'?s? licen[cs]e", r"\bcdl\b"),
+    ("Nursing (RN)", r"\bregistered nurse\b|\brn licen[cs]e|\bactive rn\b", r"\bregistered nurse\b|\brn\b"),
+    ("Nursing (LPN)", r"\blpn\b|licensed practical nurse", r"\blpn\b|licensed practical"),
+    ("CNA", r"\bcna\b|certified nursing assistant", r"\bcna\b|nursing assistant"),
+    ("Teaching", r"educator licen[cs]e|teaching licen[cs]e|teacher certification|teaching certificate",
+     r"(?<!assistant )(?<!substitute )\bteacher\b(?!\s+(?:assistant|aide))"),
+    ("Pharmacy", r"pharmacist licen[cs]e|pharmacy technician certification|\bcpht?\b", r"\bpharmacist\b"),
+    ("Cosmetology", r"cosmetology licen[cs]e", r"\bcosmetologist\b|\bhair stylist\b"),
+    ("Insurance", r"(insurance|producer) licen[cs]e", r"\blicensed (insurance )?agent\b"),
+    ("Real estate", r"real estate licen[cs]e", r"\brealtor\b"),
+    ("Medical (MD/NP/PA)", r"\b(md|do|np|pa-c)\b licen[cs]e|board certified", r"\bphysician\b|nurse practitioner|physician assistant|\bmd\b"),
+]
+
+
+def needs_degree(text):
+    for sentence in re.split(r"(?<=[.;•\n])\s+", text):
+        if DEGREE.search(sentence) and not re.search(r"prefer|or equivalent|a plus|bonus|not required", sentence, re.I):
+            return True
+    return False
+
+
 def labels(title, jtype, text, level):
     both = title + " " + text
     lowered = " " + title.lower() + " "
     full = bool(FULL_TIME.search(jtype)) or (not jtype and bool(FULL_TIME.search(both)))
     part = bool(PART_TIME.search(jtype)) or bool(PART_TIME.search(both))
+    # Hospitals and stores often write the hours as a code in the title: "... - Days - FT" / "- PT" / "- PRN".
+    if re.search(r"(^|[\s\-–(/])FT($|[\s\-–)/])", title):
+        full, part = True, False
+    elif re.search(r"(^|[\s\-–(/])(PT|PRN)($|[\s\-–)/])", title):
+        part = True
     senior = (any(w in lowered for w in CONFIG["seniorWords"]) and "shift lead" not in lowered) or \
         bool(level and SENIOR_LEVELS.search(level))
     needs_exp = senior or bool(EXP_YEARS.search(text)) or bool(EXP_WORDS.search(text))
+    lic = [name for name, in_text, in_title in LICENSES
+           if re.search(in_title, title, re.I) or re.search(in_text, text, re.I)]
     return {
         "fullTime": full and not part,
         "partTime": part,
         "needsExp": needs_exp,
         "senior": senior,
+        "manager": bool(MANAGER.search(title)) and "shift lead" not in lowered,
+        "needsDegree": needs_degree(text),
+        "license": lic,
         "entry": bool(ENTRY.search(both + " " + (level or ""))) and not senior,
         "volunteer": bool(re.search(r"\bvolunteer|\bunpaid\b", title + " " + jtype, re.I)),
     }
@@ -146,7 +185,7 @@ def job(source, title, company, url, *, location="", remote=False, date="", pay=
         "pay": pay,
         "payYear": pay_number(pay),
         "type": jtype,
-        "desc": text[:500],
+        "desc": text[:400],
         "source": source,
         "sourceUrl": source_url,
         "lat": lat,
@@ -264,6 +303,77 @@ def lever(emp):
                 source_url=f"https://jobs.lever.co/{emp['id']}") for j in data]
 
 
+def ashby(emp):
+    data = get(f"https://api.ashbyhq.com/posting-api/job-board/{emp['id']}?includeCompensation=true")
+    return [job(emp["name"], j["title"], emp["name"], j["jobUrl"], location=j.get("location", ""),
+                remote=bool(j.get("isRemote")), date=j.get("publishedAt"), jtype=j.get("employmentType", ""),
+                desc=j.get("descriptionPlain") or "", source_url=f"https://jobs.ashbyhq.com/{emp['id']}")
+            for j in data.get("jobs", []) if j.get("isListed", True)]
+
+
+def oracle(emp):
+    """Oracle Recruiting Cloud public career-site search (the same one the employer's own job page uses).
+    Searches around the area's center, so only nearby jobs come back."""
+    out, offset, total = [], 0, 1
+    base = f"https://{emp['host']}/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
+    while offset < total and offset < 1000:
+        finder = (f"findReqs;siteNumber={emp['site']},limit=100,offset={offset},latitude={emp['lat']},"
+                  f"longitude={emp['lon']},radius={emp.get('radius', 40)},radiusUnit=MI,sortBy=POSTING_DATES_DESC")
+        data = get(base + "?onlyData=true&expand=requisitionList&finder=" + urllib.parse.quote(finder, safe=";=,"))
+        item = (data.get("items") or [{}])[0]
+        total = item.get("TotalJobsCount") or 0
+        reqs = item.get("requisitionList") or []
+        if not reqs:
+            break
+        for r in reqs:
+            out.append(job(emp["name"], r.get("Title"), emp["name"],
+                           f"https://{emp['host']}/hcmUI/CandidateExperience/en/sites/{emp['site']}/job/{r['Id']}",
+                           location=(r.get("PrimaryLocation") or "").replace(", United States", ""),
+                           remote="REMOTE" in (r.get("WorkplaceTypeCode") or ""), date=r.get("PostedDate"),
+                           jtype=r.get("JobSchedule") or "", desc=r.get("ShortDescriptionStr") or "",
+                           source_url=emp.get("page") or f"https://{emp['host']}/hcmUI/CandidateExperience/en/sites/{emp['site']}"))
+        offset += len(reqs)
+        time.sleep(0.5)
+    return out
+
+
+def applitrack(emp):
+    """School-district job lists on Frontline AppliTrack (public; robots.txt allows it)."""
+    raw = get(f"https://www.applitrack.com/{emp['id']}/onlineapp/jobpostings/Output.asp?all=1", as_json=False)
+    raw = raw.replace("\\'", "'").replace('\\"', '"').replace("\\n", " ").replace("\\r", " ").replace("\\/", "/")
+    out = []
+    for block in re.split(r"<ul class='postingsList'", raw)[1:]:
+        m_id = re.search(r"JobID:\s*(\d+)", block)
+        m_title = re.search(r"id='wrapword'[^>]*>(.*?)</td>", block, re.S)
+        if not (m_id and m_title):
+            continue
+
+        def field(label):
+            m = re.search(label + r":</span>.*?<span class=\"normal\">(.*?)</span>", block, re.S)
+            return strip_html(m.group(1)) if m else ""
+        m_desc = re.search(r"id='DescriptionText\d+_'[^>]*>(.*?)</span>\s*</div>", block, re.S)
+        out.append(job(emp["name"], m_title.group(1), emp["name"],
+                       f"https://www.applitrack.com/{emp['id']}/onlineapp/default.aspx?AppliTrackJobId={m_id.group(1)}",
+                       location=(field("Location") + ", " + emp["city"]).strip(", "),
+                       date=field("Date Posted"), desc=field("Position Type") + " " + (m_desc.group(1) if m_desc else ""),
+                       source_url=f"https://www.applitrack.com/{emp['id']}/onlineapp/"))
+    return out
+
+
+def paylocity(emp):
+    data = get(f"https://recruiting.paylocity.com/recruiting/v2/api/feed/jobs/{emp['id']}")
+    out = []
+    for j in data.get("jobs", []):
+        loc = j.get("jobLocation") or {}
+        city = loc.get("city") or j.get("locationName") or emp.get("city", "")
+        out.append(job(emp["name"], j.get("title") or j.get("jobTitle"), emp["name"],
+                       j.get("displayUrl") or j.get("applyUrl") or f"https://recruiting.paylocity.com/Recruiting/Jobs/Details/{j.get('jobId')}",
+                       location=", ".join(filter(None, [city, loc.get("state")])), date=j.get("publishedDate"),
+                       jtype=j.get("employmentType") or "", desc=j.get("description") or "",
+                       source_url=f"https://recruiting.paylocity.com/recruiting/jobs/All/{emp['id']}"))
+    return out
+
+
 def rss(emp):
     root = ET.fromstring(get(emp["url"], as_json=False).encode("utf-8"))
     return [job(emp["name"], it.findtext("title"), emp["name"], it.findtext("link"),
@@ -282,7 +392,8 @@ def main():
     feeds = {"remotive": remotive, "remoteok": remoteok, "jobicy": jobicy, "himalayas": himalayas,
              "arbeitnow": arbeitnow}
     tasks = [(name, fn) for name, fn in feeds.items() if CONFIG["sources"].get(name)]
-    makers = {"smartrecruiters": smartrecruiters, "greenhouse": greenhouse, "lever": lever, "rss": rss}
+    makers = {"smartrecruiters": smartrecruiters, "greenhouse": greenhouse, "lever": lever, "rss": rss,
+              "ashby": ashby, "oracle": oracle, "applitrack": applitrack, "paylocity": paylocity}
     for emp in CONFIG["employers"]:
         tasks.append((emp["name"], lambda e=emp: makers[e["type"]](e)))
 
@@ -306,6 +417,7 @@ def main():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     cutoff = datetime.now(timezone.utc).timestamp() - MAX_AGE_DAYS * 86400
     towns = CONFIG.get("towns", {})
+    employer_names = {e["name"] for e in CONFIG["employers"]}
     keep, by_key, by_url = [], {}, {}
     for j in results:
         if not j["title"] or not j["url"] or not j["url"].startswith("http"):
@@ -313,11 +425,16 @@ def main():
         if j["posted"]:
             try:
                 if datetime.fromisoformat(j["posted"]).replace(tzinfo=timezone.utc).timestamp() < cutoff:
-                    continue
+                    # Employer and school-district lists only show jobs that are still open ("always hiring"
+                    # posts can be years old), so keep those but don't show a misleading old date.
+                    if j["source"] not in employer_names:
+                        continue
+                    j["posted"] = ""
             except ValueError:
                 pass
         if not j["remote"] and j["lat"] is None:  # local job with only a town name: look it up
-            hit = next((t for t in towns if t.lower() in j["location"].lower()), None)
+            loc = norm(j["location"])
+            hit = next((t for t in sorted(towns, key=len, reverse=True) if norm(t) in loc), None)
             if hit:
                 j["lat"], j["lon"] = towns[hit]
         if not j["remote"] and j["lat"] is None:
@@ -342,6 +459,10 @@ def main():
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sources": status,
         "careerAreas": CONFIG.get("careerAreas", []),
+        "towns": towns,
+        # Boards a phone's browser can read directly, for the app's "Search now" button.
+        "liveBoards": [{k: e[k] for k in ("name", "type", "id", "city") if k in e}
+                       for e in CONFIG["employers"] if e["type"] in ("smartrecruiters", "greenhouse", "lever", "ashby", "paylocity")],
         "jobs": keep,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
