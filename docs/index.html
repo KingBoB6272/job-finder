@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Job Finder</title>
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Jobs">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Job Finder</h1>
+    <div id="status" class="status" role="status">Loading jobs…</div>
+  </header>
+
+  <main>
+    <!-- JOBS -->
+    <section id="view-jobs" class="view">
+      <div class="chips" role="tablist" aria-label="Which jobs to show">
+        <button class="chip on" data-filter="best">Best fits</button>
+        <button class="chip" data-filter="near">Near me</button>
+        <button class="chip" data-filter="remote">Remote</button>
+        <button class="chip" data-filter="all">Everything</button>
+      </div>
+      <div id="job-list"></div>
+
+      <details class="panel" id="quick">
+        <summary>Quick Search other job sites</summary>
+        <p class="hint">These open the site already searched for you. Nothing is copied from them.</p>
+        <div id="quick-buttons" class="grid-buttons"></div>
+        <h3>Big local employers</h3>
+        <div id="career-buttons" class="grid-buttons"></div>
+      </details>
+      <p class="credits" id="credits"></p>
+    </section>
+
+    <!-- SAVED / APPLIED / HIDDEN -->
+    <section id="view-mine" class="view" hidden>
+      <div class="chips">
+        <button class="chip on" data-mine="saved">Saved</button>
+        <button class="chip" data-mine="applied">Applied</button>
+        <button class="chip" data-mine="hidden">Hidden</button>
+      </div>
+      <div id="mine-list"></div>
+    </section>
+
+    <!-- APPLY KIT -->
+    <section id="view-kit" class="view" hidden>
+      <div class="panel">
+        <h2>Fast Apply kit</h2>
+        <p class="hint">Tap <b>Copy</b>, then paste into the application. Tap <b>Edit</b> to change your answers.</p>
+        <div class="row">
+          <button class="btn" id="kit-edit">Edit my answers</button>
+          <button class="btn" id="kit-load">Load my info file</button>
+          <input type="file" id="kit-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div id="kit-list"></div>
+      <div class="panel">
+        <h3>PC auto-fill helper</h3>
+        <p class="hint">On your PC, tap this, then open the Job Finder helper (puzzle-piece icon in Opera GX) and press <b>Paste my info</b>.</p>
+        <button class="btn" id="kit-ext">Copy my info for the PC helper</button>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view" hidden>
+      <div class="panel">
+        <h2>Sync phone and PC</h2>
+        <p class="hint">Keeps your saved, hidden, and applied jobs and your apply kit the same on every device.
+          It uses a secret note (a "gist") in your own GitHub account.</p>
+        <p id="sync-state" class="big-state">Sync is off.</p>
+        <label for="sync-token">GitHub sync key (starts with <code>ghp_</code>)</label>
+        <input id="sync-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+        <div class="row">
+          <button class="btn primary" id="sync-connect">Turn on sync</button>
+          <button class="btn" id="sync-now">Sync now</button>
+          <button class="btn" id="sync-off">Turn off</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Daily job search</h2>
+        <div id="feed-status"></div>
+      </div>
+      <div class="panel">
+        <h2>Backup</h2>
+        <div class="row">
+          <button class="btn" id="backup-save">Download a backup</button>
+          <button class="btn" id="backup-load">Restore a backup</button>
+          <input type="file" id="backup-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Main">
+    <button class="tab on" data-view="jobs"><span aria-hidden="true">🔎</span>Jobs</button>
+    <button class="tab" data-view="mine"><span aria-hidden="true">⭐</span>My jobs</button>
+    <button class="tab" data-view="kit"><span aria-hidden="true">📋</span>Apply kit</button>
+    <button class="tab" data-view="settings"><span aria-hidden="true">⚙️</span>Settings</button>
+  </nav>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+
+  <dialog id="kit-dialog">
+    <form method="dialog" id="kit-form">
+      <h2>Edit my answers</h2>
+      <div id="kit-fields"></div>
+      <div class="row sticky">
+        <button class="btn primary" value="save">Save</button>
+        <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
