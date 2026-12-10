@@ -1,42 +1,14 @@
 {
-  "_help": "Settings for the daily job search. Safe to share: no personal contact info goes in this file.",
+  "_help": "Settings for the daily job collector. It gathers jobs for everyone; each person's own filters and ranking happen in their browser. No personal info goes in this file.",
 
-  "home": { "name": "Ocean Springs, MS", "zip": "39564", "lat": 30.4113, "lon": -88.8278 },
-  "radiusMiles": 25,
-  "jobType": "part-time",
+  "_searchesHelp": "Words used to collect remote jobs from Himalayas each day. Add more to cover more kinds of work.",
+  "poolSearches": ["help desk", "IT support", "technical support", "customer service", "customer support",
+                   "data entry", "virtual assistant", "entry level", "part time", "call center", "sales representative",
+                   "administrative assistant", "receptionist", "medical billing", "scheduler", "tutor", "writer",
+                   "bookkeeper", "social media", "recruiter", "chat support", "moderator", "transcription", "student"],
 
-  "_hardFiltersHelp": "Jobs that break these rules are thrown out completely. Change true to false to turn a rule off.",
-  "hardFilters": { "noFullTime": true, "noExperienceNeeded": true },
-
-  "searchWords": ["IT help desk", "IT support", "computer technician", "tech support"],
-
-  "_townsHelp": "Nearby towns with their map position, used to work out distance when a job gives only a town name.",
-  "localTowns": {
-    "Ocean Springs": [30.4113, -88.8278], "Biloxi": [30.3960, -88.8853], "D'Iberville": [30.4263, -88.8909],
-    "Diberville": [30.4263, -88.8909], "Gautier": [30.3858, -88.6117], "Pascagoula": [30.3658, -88.5561],
-    "Moss Point": [30.4116, -88.5345], "Escatawpa": [30.4402, -88.5439], "Vancleave": [30.5405, -88.6875],
-    "Keesler": [30.4107, -88.9240], "Gulfport": [30.3674, -89.0928], "Long Beach": [30.3505, -89.1528],
-    "Saucier": [30.6357, -89.1350], "Pass Christian": [30.3155, -89.2475]
-  },
-
-  "titleStrong": ["help desk", "helpdesk", "service desk", "desktop support", "it support", "technical support",
-                  "tech support", "it technician", "computer technician", "support technician", "pc technician",
-                  "it intern", "cybersecurity intern", "security intern", "information technology intern",
-                  "soc analyst", "noc technician", "noc analyst", "lab technician", "lab tech", "it specialist",
-                  "computer lab", "geek squad", "it assistant", "network technician", "it help", "end user support",
-                  "end-user support", "field technician", "deskside", "tier 1", "level 1 support", "it associate"],
-  "titleMedium": ["technician", "support specialist", "it ", "network", "cyber", "security analyst",
-                  "systems administrator", "system administrator", "customer support", "technical", "computer",
-                  "information technology", "support analyst", "support agent", "surveillance", "electronics"],
-  "skills": ["python", "c#", "javascript", "html", "windows", "troubleshoot", "hardware", "networking", "network",
-             "tcp/ip", "active directory", "office 365", "microsoft 365", "ticketing", "customer service",
-             "comptia", "a+", "security+", "linux", "help desk", "printer", "3d print", "cad", "solidworks",
-             "vulnerability", "nmap", "wireshark", "firewall", "router", "switch", "imaging", "password reset"],
-  "entryWords": ["entry level", "entry-level", "junior", "jr.", "intern", "internship", "no experience",
-                 "student", "tier 1", "tier i ", "level 1", "trainee", "apprentice", "part-time", "part time"],
   "seniorWords": ["senior", "sr.", "sr ", "principal", "staff ", "manager", "director", "architect", "head of",
-                  "vp ", "vice president", "5+ years", "6+ years", "7+ years", "8+ years", "10+ years",
-                  "tier iii", "tier 3", "level 3", "lead engineer", "team lead", "chief"],
+                  "vp ", "vice president", "tier iii", "tier 3", "level 3", "lead engineer", "team lead", "chief"],
 
   "_sourcesHelp": "Turn any source off by changing true to false.",
   "sources": { "remotive": true, "remoteok": true, "jobicy": true, "himalayas": true, "arbeitnow": true },
@@ -46,17 +18,29 @@
     { "name": "Boyd Gaming (IP Casino Biloxi)", "type": "smartrecruiters", "id": "BoydGaming", "city": "Biloxi" }
   ],
 
-  "_careerPagesHelp": "Big local employers whose job sites can't be read automatically. The app shows a button that opens each one.",
-  "careerPages": [
-    { "name": "Keesler Air Force Base (USAJOBS)", "url": "https://www.usajobs.gov/search/results/?k=information%20technology&l=Biloxi%2C%20Mississippi&r=25" },
-    { "name": "MGCCC part-time jobs (your college)", "url": "https://mgccc.peopleadmin.com/postings/search?utf8=%E2%9C%93&query=&query_v0_posted_at_date=&query_position_type_id%5B%5D=4&435=&commit=Search" },
-    { "name": "Ingalls Shipbuilding (HII)", "url": "https://www.hii.com/careers/ingalls-shipbuilding" },
-    { "name": "Singing River Health System", "url": "https://singingriverhealthsystem.com/careers/" },
-    { "name": "Memorial Health System Gulfport", "url": "https://wearememorial.com/about-us/careers/" },
-    { "name": "Beau Rivage (MGM)", "url": "https://careers.mgmresorts.com/" },
-    { "name": "Hard Rock Biloxi", "url": "https://www.hrhcbiloxi.com/careers.aspx" },
-    { "name": "Keesler Federal Credit Union", "url": "https://www.kfcu.org/about/careers" },
-    { "name": "Chevron Pascagoula Refinery", "url": "https://careers.chevron.com/" },
-    { "name": "Mississippi State Jobs (MSPB)", "url": "https://www.governmentjobs.com/careers/mississippi" }
+  "_townsHelp": "Map positions for towns, used for distance when a local job only gives a town name.",
+  "towns": {
+    "Ocean Springs": [30.4113, -88.8278], "Biloxi": [30.3960, -88.8853], "D'Iberville": [30.4263, -88.8909],
+    "Gautier": [30.3858, -88.6117], "Pascagoula": [30.3658, -88.5561], "Moss Point": [30.4116, -88.5345],
+    "Gulfport": [30.3674, -89.0928], "Long Beach": [30.3505, -89.1528], "Pass Christian": [30.3155, -89.2475]
+  },
+
+  "_careerPagesHelp": "Big employers whose job sites can't be read automatically. A button for each shows to people living within 'radiusMiles' of the area's center.",
+  "careerAreas": [
+    {
+      "area": "Mississippi Gulf Coast", "lat": 30.41, "lon": -88.93, "radiusMiles": 60,
+      "pages": [
+        { "name": "Keesler Air Force Base (USAJOBS)", "url": "https://www.usajobs.gov/search/results/?l=Biloxi%2C%20Mississippi&r=25" },
+        { "name": "MGCCC part-time jobs", "url": "https://mgccc.peopleadmin.com/postings/search?utf8=%E2%9C%93&query=&query_v0_posted_at_date=&query_position_type_id%5B%5D=4&435=&commit=Search" },
+        { "name": "Ingalls Shipbuilding (HII)", "url": "https://www.hii.com/careers/ingalls-shipbuilding" },
+        { "name": "Singing River Health System", "url": "https://singingriverhealthsystem.com/careers/" },
+        { "name": "Memorial Health System Gulfport", "url": "https://wearememorial.com/about-us/careers/" },
+        { "name": "Beau Rivage (MGM)", "url": "https://careers.mgmresorts.com/" },
+        { "name": "Hard Rock Biloxi", "url": "https://www.hrhcbiloxi.com/careers.aspx" },
+        { "name": "Keesler Federal Credit Union", "url": "https://www.kfcu.org/about/careers" },
+        { "name": "Chevron Pascagoula Refinery", "url": "https://careers.chevron.com/" },
+        { "name": "Mississippi State Jobs (MSPB)", "url": "https://www.governmentjobs.com/careers/mississippi" }
+      ]
+    }
   ]
 }
