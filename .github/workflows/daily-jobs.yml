@@ -2,7 +2,7 @@ name: Daily job search
 
 on:
   schedule:
-    - cron: "0 11 * * *"   # every day at 5 AM Mississippi time (11:00 UTC)
+    - cron: "0 11,17,23 * * *"   # 3 times a day: 5 AM, 11 AM and 5 PM Mississippi time
   workflow_dispatch:        # lets you press "Run workflow" on GitHub any time
 
 permissions:
