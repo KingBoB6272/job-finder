@@ -1,52 +1,44 @@
 ﻿# Job Finder
 
-A job app for your phone and PC. Every morning it finds new jobs, ranks them by how well they fit you, and keeps your saved, hidden, and applied jobs in sync.
+A free job app for phones and computers. Upload your resume, pick the jobs you want, and it finds matching jobs every day.
+Anyone can use it: just share the link. **Each person's resume stays on their own device.** It is never uploaded.
 
-**Nothing personal is stored in this folder.** Your name, phone, email, and answers live in
-`C:\Users\YOU\JobFinder-private\my-info.json` (never uploaded) and inside the app on your own devices.
+## Using it
+1. Open the app link. On your phone you can add it to your home screen:
+   - **iPhone:** in Safari tap **Share**, then **Add to Home Screen**.
+   - **Android:** in Chrome tap **⋮**, then **Add to Home screen** (or **Install app**).
+2. Upload your resume (PDF, Word .docx, or text), or paste it, or type your info.
+3. Check your details: ZIP code, the jobs you want, your skills, hours (part-time, full-time, or either), how far you'll travel,
+   and whether to hide jobs that ask for experience.
+4. Tap **Show my jobs**. Each job gets a fit score. **⚡ Quick Apply** copies a cover note, opens the real application,
+   and marks the job Applied. You always click Submit yourself.
 
----
+## Share it
+Tap **↗ Share** at the top (or Settings → Share the link). Nobody can see anyone else's info.
 
-## (a) Open it on your PC
-1. Open Opera GX and go to your app address: **https://YOUR-GITHUB-NAME.github.io/job-finder/**
-2. Bookmark it (Ctrl+D).
-3. First time only: tap **Apply kit**, then **Load my info file**, and pick
-   `C:\Users\YOU\JobFinder-private\my-info.json`. Fill in the blank answers (street, pay, and so on) with **Edit my answers**.
+## Check that the daily job search is running
+- The top bar shows when the list was last updated, and warns you if it's more than a day old.
+- **Settings → Daily job search** shows a green **✓ Running** and how many jobs each source found.
+- **See the daily search robot** opens GitHub. A green check ✓ means today's search worked. A red ✗ means it failed:
+  open it and press **Re-run jobs**.
 
-## (b) Put it on your phone's home screen
-- **iPhone:** open the address in **Safari**, tap the **Share** button (square with an arrow), then **Add to Home Screen**, then **Add**.
-- **Android:** open the address in **Chrome**, tap the **⋮** menu, then **Add to Home screen** (or **Install app**).
-- Open it from the new icon. Go to **Settings** and turn on sync (below) so your phone gets your apply kit and saved jobs.
+## Sync your phone and computer (optional)
+1. On GitHub: **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**.
+2. Tick **only** the **gist** box, generate it, and copy the key (starts with `ghp_`).
+3. In the app: **Settings**, paste the key, then tap **Turn on sync**. Do the same on your other device.
 
-## Turn on sync (once per device)
-1. On GitHub, open **Settings → Developer settings → Personal access tokens → Tokens (classic)**, then **Generate new token (classic)**.
-2. Name it `Job Finder sync`, set **Expiration** to *No expiration* (or 1 year), and tick **only** the box called **gist**.
-3. Click **Generate token** and copy the key (it starts with `ghp_`).
-4. In the app: **Settings**, paste the key, then tap **Turn on sync**. Do the same on your phone.
+A secret gist is hidden from search, but anyone with its exact web address could open it, so never share that address.
 
-The key can only read and write your own secret notes ("gists"). It can't change your account or your code.
-A secret gist is hidden from search, but anyone who has its exact web address could open it, so never share that address.
-If you ever lose your phone, delete that key on GitHub and make a new one.
+## PC auto-fill helper
+In the app: **Apply kit → Download the helper**, unzip it, open `chrome://extensions` (or `edge://extensions`, `opera://extensions`),
+turn on **Developer mode**, click **Load unpacked**, and pick the **extension** folder.
+It fills in application forms with your answers. **It never clicks Submit and never types passwords.**
 
-## (c) Check that the daily job search is running
-- In the app, the top bar says **"updated"** with today's date. If the list is more than a day old it shows **⚠ list is old**.
-- **Settings → Daily job search** shows a green **✓ Running** and how many jobs each source found today.
-- Tap **See the daily search robot on GitHub**. A green check ✓ next to today's run means it worked. A red ✗ means it failed;
-  click it and press **Re-run jobs**. You can also press **Run workflow** to search right now.
-
-## PC auto-fill helper (Opera GX)
-1. Open `opera://extensions` and turn on **Developer mode** (top right).
-2. Click **Load unpacked** and pick the folder `C:\Users\YOU\JobFinder\extension`.
-3. Click the puzzle-piece icon in the toolbar and pin **Job Finder Auto-Fill**.
-4. In the app's **Apply kit**, tap **Copy my info for the PC helper**. Open the helper, then **Paste my info**, then **Save my info**.
-5. On a job application page, click the helper, then **Fill this page**. Filled boxes turn yellow.
-   **It never clicks Submit and never types passwords.** Check every answer, then click Submit yourself.
-
-## Add more local employers
-Open `config.json` and copy a line in the `"employers"` list. Supported: `greenhouse`, `lever`, `smartrecruiters`, `rss`.
-Employers whose job sites can't be read automatically go in `"careerPages"` as a button.
+## For the app owner
+- `config.json` controls which jobs are collected each day and which local employer buttons appear in which area.
+- `scripts\publish.ps1` uploads changes to GitHub. It never uploads resumes, PDFs, Word files, or the private folder.
 
 ## Where the jobs come from
 Remotive, Remote OK, Jobicy, Himalayas, and Arbeitnow (free public job APIs, credited in the app with links back),
-plus Boyd Gaming's public job board for IP Casino Biloxi. Indeed, ZipRecruiter, Google Jobs, LinkedIn, and state job sites
-are **never** copied. The Quick Search buttons just open them for you.
+plus public employer job boards. Indeed, ZipRecruiter, Google Jobs, LinkedIn, Snagajob, and state job sites are **never** copied.
+The search buttons just open them for you.
