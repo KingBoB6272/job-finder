@@ -13,9 +13,18 @@ if ($LASTEXITCODE -ne 0) {
   Start-Sleep 3
 }
 
+# Pack the PC helper so anyone can download it from the app.
+$zip = Join-Path $root "docs\jobfinder-helper.zip"
+$stage = Join-Path $env:TEMP "jobfinder-helper"
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force "$stage\extension" | Out-Null
+Copy-Item "$root\extension\*" "$stage\extension\"
+Compress-Archive -Path "$stage\extension" -DestinationPath $zip -Force
+Remove-Item $stage -Recurse -Force
+
 $files = Get-ChildItem $root -Recurse -File | Where-Object {
   $rel = $_.FullName.Substring($root.Length + 1)
-  $rel -notmatch '(^|\\)(\.claude|__pycache__|\.git)(\\|$)' -and $rel -notmatch 'private|my-info'
+  $rel -notmatch '(^|\\)(\.claude|__pycache__|\.git)(\\|$)' -and $rel -notmatch 'private|my-info|(^|\\)zz-|\.docx$|\.pdf$'
 }
 $tmp = Join-Path $env:TEMP "jobfinder-upload.json"
 foreach ($f in $files) {
