@@ -327,7 +327,8 @@ function quickApply(job) {
     e.claude = { status: "waiting", note: "Waiting for Claude", t: Date.now() };
     e.coverNote = coverNote(job);
     saveState(); renderMine();
-    toast(sync.token ? "🤖 Sent to Claude's queue. On your PC, tell Claude: \"do my apply queue\"." : "🤖 Added to the queue. Turn on sync in Settings so it reaches your PC.", 5000);
+    if (sync.token) toast("🤖 Sent to Claude's queue. On your PC, tell Claude: \"do my apply queue\".", 5000);
+    else { toast("⚠ Saved on this device only. Turn on sync (Settings) so Claude on your PC can see it.", 6000); }
     return;
   }
   const text = coverNote(job);
@@ -457,6 +458,12 @@ function renderMine() {
   $("#queue-chip").hidden = !(claudeOn() || anyQueued);
   $("#queue-help").hidden = mineFilter !== "queued";
   const list = $("#mine-list"); list.replaceChildren();
+  if (mineFilter === "queued" && !sync.token) {
+    list.append(el("div", { class: "questions" },
+      el("h2", {}, "⚠ Claude can't see this queue yet"),
+      el("p", {}, "Sync is off, so these jobs are only saved on this device. Turn on sync in Settings (it takes about a minute), on this device and on your PC."),
+      el("button", { class: "btn primary full", onclick: () => { go("settings"); $("#sync-token").scrollIntoView({ block: "center" }); } }, "Turn on sync")));
+  }
   const live = Object.fromEntries(ranked.map((j) => [j.id, j]));
   const all = Object.fromEntries(feed.jobs.map((j) => [j.id, j]));
   const items = Object.entries(state.jobs).filter(([, v]) => v.s === mineFilter).sort((a, b) => b[1].t - a[1].t);
