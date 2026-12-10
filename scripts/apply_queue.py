@@ -74,6 +74,17 @@ def main():
                           "savedAnswers": answers, "unansweredQuestions": waiting}, indent=1, ensure_ascii=False))
         return
 
+    if cmd == "clear":
+        n = 0
+        for v in jobs.values():
+            if v.get("s") == "queued":
+                v.update({"s": "", "claude": None, "t": now()})
+                n += 1
+        state["questions"] = {k: q for k, q in state.get("questions", {}).items() if q.get("a")}
+        save(gid, state)
+        print(f"Cleared {n} job(s) from the queue.")
+        return
+
     if cmd == "set" and len(sys.argv) >= 4:
         jid, status = sys.argv[2], sys.argv[3]
         note = sys.argv[4] if len(sys.argv) > 4 else ""
