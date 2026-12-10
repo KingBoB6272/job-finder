@@ -24,7 +24,7 @@ Remove-Item $stage -Recurse -Force
 
 $files = Get-ChildItem $root -Recurse -File | Where-Object {
   $rel = $_.FullName.Substring($root.Length + 1)
-  $rel -notmatch '(^|\\)(\.claude|__pycache__|\.git)(\\|$)' -and $rel -notmatch 'private|my-info|(^|\\)zz-|\.docx$|\.pdf$'
+  $rel -notmatch '(^|\\)(\.claude|__pycache__|\.git)(\\|$)' -and $rel -notmatch 'private|my-info|(^|\\)zz-|\.docx$|\.pdf$|APPLY-QUEUE'
 }
 $tmp = Join-Path $env:TEMP "jobfinder-upload.json"
 foreach ($f in $files) {
