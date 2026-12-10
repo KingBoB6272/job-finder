@@ -139,9 +139,19 @@ $("#kit-ext").onclick = () => {
 };
 
 // ---------- job cards ----------
-function mark(job, s) {
+// One tap: copy the cover note, open the real application, and mark the job Applied.
+function quickApply(job) {
+  const text = coverNote(job);
+  const copied = navigator.clipboard ? navigator.clipboard.writeText(text).catch(() => {}) : null;
+  if (!copied) copy(text, "Cover note copied");
+  window.open(safeUrl(job.url), "_blank", "noopener"); // opened right away so phones don't block it
+  mark(job, "applied", true);
+  toast("Cover note copied ✓ Application opened. Paste the note where it asks. Marked as applied.");
+}
+
+function mark(job, s, force) {
   const cur = state.jobs[job.id];
-  const next = cur && cur.s === s ? "" : s; // tap again to undo
+  const next = !force && cur && cur.s === s ? "" : s; // tap again to undo
   const { id, title, company, url, location, pay, remote, miles, source, posted, desc } = job;
   state.jobs[job.id] = { s: next, t: Date.now(), job: { id, title, company, url, location, pay, remote, miles, source, posted, desc: (desc || "").slice(0, 300) } };
   saveState(); renderAll();
@@ -171,7 +181,8 @@ function card(job) {
     el("div", { class: "facts" }, facts.map((f) => el("span", {}, f))),
     job.why && job.why.length ? el("p", { class: "why" }, "Why: " + job.why.join(" · ")) : null,
     el("div", { class: "actions" },
-      el("a", { class: "btn primary wide", href: safeUrl(job.url), target: "_blank", rel: "noopener" }, "Apply ↗"),
+      el("button", { class: "btn primary wide quick", onclick: () => quickApply(job) }, "⚡ Quick Apply"),
+      el("a", { class: "btn wide", href: safeUrl(job.url), target: "_blank", rel: "noopener" }, "Just open the job ↗"),
       el("button", { class: "btn save" + (s === "saved" ? " on" : ""), onclick: () => mark(job, "saved") }, s === "saved" ? "★ Saved" : "☆ Save"),
       el("button", { class: "btn good" + (s === "applied" ? " on" : ""), onclick: () => mark(job, "applied") }, s === "applied" ? "✓ Applied" : "Applied"),
       el("button", { class: "btn no", onclick: () => mark(job, "hidden") }, s === "hidden" ? "Unhide" : "Not interested"),
