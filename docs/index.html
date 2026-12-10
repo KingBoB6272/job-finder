@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Job Finder</title>
-  <meta name="theme-color" content="#1d4ed8">
+  <title>Job Finder — jobs that fit your resume</title>
+  <meta name="description" content="Upload your resume and get daily job matches, a one-tap apply kit, and cover notes. Free, no sign-up. Your resume stays on your device.">
+  <meta property="og:title" content="Job Finder">
+  <meta property="og:description" content="Upload your resume, get job matches every day. Free, no sign-up.">
+  <meta property="og:image" content="icon-512.png">
+  <meta name="theme-color" content="#4338ca">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Jobs">
   <meta name="robots" content="noindex">
@@ -14,97 +18,208 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Job Finder</h1>
-    <div id="status" class="status" role="status">Loading jobs…</div>
-  </header>
+  <!-- ============ WELCOME / SETUP ============ -->
+  <section id="setup" class="setup" hidden>
+    <div class="setup-card">
+      <div class="dots" aria-hidden="true"><span class="dot on"></span><span class="dot"></span></div>
 
-  <main>
-    <!-- JOBS -->
-    <section id="view-jobs" class="view">
-      <div class="chips" role="tablist" aria-label="Which jobs to show">
-        <button class="chip on" data-filter="best">Best fits</button>
-        <button class="chip" data-filter="near">Near me</button>
-        <button class="chip" data-filter="remote">Remote</button>
-        <button class="chip" data-filter="all">Everything</button>
+      <div id="step-1">
+        <div class="logo" aria-hidden="true">💼</div>
+        <h1>Find jobs that fit you</h1>
+        <p class="lead">Upload your resume. We'll read it, find jobs every day that match it, and help you apply fast.</p>
+        <label class="drop" id="drop">
+          <input type="file" id="resume-file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+          <span class="drop-icon" aria-hidden="true">📄</span>
+          <span class="drop-title">Upload your resume</span>
+          <span class="drop-hint">PDF, Word (.docx) or text file</span>
+        </label>
+        <p id="read-status" class="read-status" role="status"></p>
+        <details class="paste">
+          <summary>Or paste your resume text</summary>
+          <textarea id="resume-text" placeholder="Paste your whole resume here"></textarea>
+          <button class="btn primary full" id="use-text">Use this text</button>
+        </details>
+        <button class="link-btn" id="skip-resume">I don't have a resume — let me type my info</button>
+        <p class="private">🔒 Your resume is read <b>on this device only</b>. It is never uploaded or shared.</p>
       </div>
-      <div id="job-list"></div>
 
-      <details class="panel" id="quick">
-        <summary>Quick Search other job sites</summary>
-        <p class="hint">These open the site already searched for you. Nothing is copied from them.</p>
-        <div id="quick-buttons" class="grid-buttons"></div>
-        <h3>Big local employers</h3>
-        <div id="career-buttons" class="grid-buttons"></div>
-      </details>
-      <p class="credits" id="credits"></p>
-    </section>
+      <form id="step-2" hidden>
+        <h1 id="hello">Check your details</h1>
+        <p class="lead">We filled this in from your resume. Fix anything that's wrong.</p>
 
-    <!-- SAVED / APPLIED / HIDDEN -->
-    <section id="view-mine" class="view" hidden>
-      <div class="chips">
-        <button class="chip on" data-mine="saved">Saved</button>
-        <button class="chip" data-mine="applied">Applied</button>
-        <button class="chip" data-mine="hidden">Hidden</button>
-      </div>
-      <div id="mine-list"></div>
-    </section>
-
-    <!-- APPLY KIT -->
-    <section id="view-kit" class="view" hidden>
-      <div class="panel">
-        <h2>Fast Apply kit</h2>
-        <p class="hint">Tap <b>Copy</b>, then paste into the application. Tap <b>Edit</b> to change your answers.</p>
-        <div class="row">
-          <button class="btn" id="kit-edit">Edit my answers</button>
-          <button class="btn" id="kit-load">Load my info file</button>
-          <input type="file" id="kit-file" accept=".json,application/json" hidden>
+        <div class="two">
+          <div><label for="p-first">First name</label><input id="p-first" autocomplete="given-name"></div>
+          <div><label for="p-last">Last name</label><input id="p-last" autocomplete="family-name"></div>
         </div>
-      </div>
-      <div id="kit-list"></div>
-      <div class="panel">
-        <h3>PC auto-fill helper</h3>
-        <p class="hint">On your PC, tap this, then open the Job Finder helper (puzzle-piece icon in Opera GX) and press <b>Paste my info</b>.</p>
-        <button class="btn" id="kit-ext">Copy my info for the PC helper</button>
-      </div>
-    </section>
 
-    <!-- SETTINGS -->
-    <section id="view-settings" class="view" hidden>
-      <div class="panel">
-        <h2>Sync phone and PC</h2>
-        <p class="hint">Keeps your saved, hidden, and applied jobs and your apply kit the same on every device.
-          It uses a secret note (a "gist") in your own GitHub account.</p>
-        <p id="sync-state" class="big-state">Sync is off.</p>
-        <label for="sync-token">GitHub sync key (starts with <code>ghp_</code>)</label>
-        <input id="sync-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
-        <div class="row">
-          <button class="btn primary" id="sync-connect">Turn on sync</button>
-          <button class="btn" id="sync-now">Sync now</button>
-          <button class="btn" id="sync-off">Turn off</button>
+        <label for="p-zip">Your ZIP code <span class="req">(to find jobs near you)</span></label>
+        <div class="zip-row">
+          <input id="p-zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="e.g. 39564">
+          <span id="zip-place" class="zip-place"></span>
         </div>
-      </div>
-      <div class="panel">
-        <h2>Daily job search</h2>
-        <div id="feed-status"></div>
-      </div>
-      <div class="panel">
-        <h2>Backup</h2>
-        <div class="row">
-          <button class="btn" id="backup-save">Download a backup</button>
-          <button class="btn" id="backup-load">Restore a backup</button>
-          <input type="file" id="backup-file" accept=".json,application/json" hidden>
-        </div>
-      </div>
-    </section>
-  </main>
 
-  <nav class="tabs" aria-label="Main">
-    <button class="tab on" data-view="jobs"><span aria-hidden="true">🔎</span>Jobs</button>
-    <button class="tab" data-view="mine"><span aria-hidden="true">⭐</span>My jobs</button>
-    <button class="tab" data-view="kit"><span aria-hidden="true">📋</span>Apply kit</button>
-    <button class="tab" data-view="settings"><span aria-hidden="true">⚙️</span>Settings</button>
-  </nav>
+        <label>What jobs do you want? <span class="req">(tap to pick, or type your own)</span></label>
+        <div id="want-chips" class="pick-chips"></div>
+        <div class="add-row"><input id="want-add" placeholder="Type a job, like 'cashier'"><button type="button" class="btn" id="want-add-btn">Add</button></div>
+
+        <label>Your skills <span class="req">(used to rank jobs)</span></label>
+        <div id="skill-chips" class="pick-chips"></div>
+        <div class="add-row"><input id="skill-add" placeholder="Add a skill"><button type="button" class="btn" id="skill-add-btn">Add</button></div>
+
+        <fieldset>
+          <legend>Hours</legend>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="hours" value="part"><span>Part-time only</span></label>
+            <label><input type="radio" name="hours" value="full"><span>Full-time</span></label>
+            <label><input type="radio" name="hours" value="any" checked><span>Either</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Where</legend>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="where" value="both" checked><span>Near me + remote</span></label>
+            <label><input type="radio" name="where" value="local"><span>Near me only</span></label>
+            <label><input type="radio" name="where" value="remote"><span>Remote only</span></label>
+          </div>
+          <label for="p-radius" class="small-label">How far will you travel?</label>
+          <select id="p-radius"><option value="10">10 miles</option><option value="25" selected>25 miles</option><option value="50">50 miles</option></select>
+        </fieldset>
+
+        <label class="switch"><input type="checkbox" id="p-noexp"><span>I don't have work experience in these jobs yet<small>Hides jobs that ask for years of experience</small></span></label>
+        <label class="switch"><input type="checkbox" id="p-volunteer" checked><span>Show volunteer jobs too</span></label>
+
+        <button class="btn primary full big" type="submit">Show my jobs →</button>
+        <button class="link-btn" type="button" id="back-1">← Use a different resume</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ MAIN APP ============ -->
+  <div id="app" hidden>
+    <header class="top">
+      <div class="top-row">
+        <div>
+          <h1 id="greeting">Job Finder</h1>
+          <div id="status" class="status" role="status">Loading jobs…</div>
+        </div>
+        <button class="icon-btn" id="share-top" aria-label="Share Job Finder">↗ Share</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- JOBS -->
+      <section id="view-jobs" class="view">
+        <div class="toolbar">
+          <input type="search" id="q" placeholder="🔍  Search these jobs" aria-label="Search these jobs">
+          <select id="sort" aria-label="Sort jobs">
+            <option value="fit">Best fit first</option>
+            <option value="new">Newest first</option>
+            <option value="pay">Highest pay first</option>
+          </select>
+        </div>
+        <div class="chips" role="tablist" aria-label="Which jobs to show">
+          <button class="chip on" data-filter="best">⭐ Best fits</button>
+          <button class="chip" data-filter="near">📍 Near me</button>
+          <button class="chip" data-filter="remote">🌐 Remote</button>
+          <button class="chip" data-filter="all">All</button>
+        </div>
+        <div id="job-list" class="cards"></div>
+
+        <section class="panel" id="quick">
+          <h2>Search more job sites</h2>
+          <p class="hint">These open each site already searched for you.</p>
+          <select id="quick-word" class="full-select" aria-label="Job to search for"></select>
+          <div id="quick-buttons" class="grid-buttons"></div>
+          <div id="career-wrap" hidden>
+            <h3 id="career-title">Big employers near you</h3>
+            <div id="career-buttons" class="grid-buttons"></div>
+          </div>
+        </section>
+        <p class="credits">Job listings from Remotive, Remote OK, Jobicy, Himalayas, Arbeitnow and employer job boards. Every Apply button goes to the original posting.</p>
+      </section>
+
+      <!-- MY JOBS -->
+      <section id="view-mine" class="view" hidden>
+        <div class="chips">
+          <button class="chip on" data-mine="saved">☆ Saved</button>
+          <button class="chip" data-mine="applied">✓ Applied</button>
+          <button class="chip" data-mine="hidden">Hidden</button>
+        </div>
+        <div id="mine-list" class="cards"></div>
+      </section>
+
+      <!-- APPLY KIT -->
+      <section id="view-kit" class="view" hidden>
+        <div class="panel">
+          <h2>Apply kit</h2>
+          <p class="hint">Your answers for job applications. Tap <b>Copy</b>, then paste into the form.</p>
+          <button class="btn full" id="kit-edit">✏️ Edit my answers</button>
+        </div>
+        <div id="kit-list" class="kit-grid"></div>
+        <div class="panel">
+          <h2>💻 PC auto-fill helper</h2>
+          <p class="hint">A free add-on for Chrome, Edge or Opera on a computer. It fills application forms with your answers. It <b>never</b> clicks Submit and never types passwords.</p>
+          <ol class="steps">
+            <li><a class="btn" href="jobfinder-helper.zip" download>⬇ Download the helper</a> and unzip it.</li>
+            <li>Open <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>, Opera: <code>opera://extensions</code>) and turn on <b>Developer mode</b>.</li>
+            <li>Click <b>Load unpacked</b> and pick the unzipped <b>extension</b> folder.</li>
+            <li><button class="btn" id="kit-ext">📋 Copy my info for the helper</button> then open the helper and press <b>Paste my info</b>.</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="view-settings" class="view" hidden>
+        <div class="panel">
+          <h2>My job search</h2>
+          <div id="prefs-summary" class="prefs-summary"></div>
+          <div class="row">
+            <button class="btn primary" id="edit-prefs">Change my search</button>
+            <button class="btn" id="new-resume">Upload a new resume</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Share Job Finder</h2>
+          <p class="hint">Send the link to friends. Each person uses their own resume. Nobody can see anyone else's info.</p>
+          <button class="btn primary full" id="share-settings">↗ Share the link</button>
+        </div>
+        <div class="panel">
+          <h2>Sync your phone and computer</h2>
+          <p class="hint">Optional. Keeps your saved and applied jobs and your apply kit the same on all your devices. Needs a free GitHub account and a "gist" key (starts with <code>ghp_</code>).</p>
+          <p id="sync-state" class="big-state">Sync is off.</p>
+          <label for="sync-token">GitHub gist key</label>
+          <input id="sync-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+          <div class="row">
+            <button class="btn primary" id="sync-connect">Turn on sync</button>
+            <button class="btn" id="sync-now">Sync now</button>
+            <button class="btn" id="sync-off">Turn off</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Daily job search</h2>
+          <div id="feed-status"></div>
+        </div>
+        <div class="panel">
+          <h2>Backup and privacy</h2>
+          <p class="hint">Everything is saved only in this browser. Clearing it deletes your info from this device.</p>
+          <div class="row">
+            <button class="btn" id="backup-save">Download a backup</button>
+            <button class="btn" id="backup-load">Restore a backup</button>
+            <input type="file" id="backup-file" accept=".json,application/json" hidden>
+            <button class="btn danger" id="wipe">Delete my info from this device</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabs" aria-label="Main">
+      <button class="tab on" data-view="jobs"><span aria-hidden="true">🔎</span>Jobs</button>
+      <button class="tab" data-view="mine"><span aria-hidden="true">⭐</span>My jobs</button>
+      <button class="tab" data-view="kit"><span aria-hidden="true">📋</span>Apply kit</button>
+      <button class="tab" data-view="settings"><span aria-hidden="true">⚙️</span>Settings</button>
+    </nav>
+  </div>
 
   <div id="toast" class="toast" role="alert" hidden></div>
 
@@ -119,6 +234,7 @@
     </form>
   </dialog>
 
+  <script src="resume.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
