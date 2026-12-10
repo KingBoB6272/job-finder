@@ -1,5 +1,5 @@
 {
-  "_help": "Settings for the daily job collector. It gathers jobs for everyone; each person's own filters and ranking happen in their browser. No personal info goes in this file.",
+  "_help": "Settings for the job collector robot. It gathers jobs for everyone; each person's own filters and ranking happen in their browser. No personal info goes in this file.",
 
   "_searchesHelp": "Words used to collect remote jobs from Himalayas each day. Add more to cover more kinds of work.",
   "poolSearches": ["help desk", "IT support", "technical support", "customer service", "customer support",
@@ -13,32 +13,58 @@
   "_sourcesHelp": "Turn any source off by changing true to false.",
   "sources": { "remotive": true, "remoteok": true, "jobicy": true, "himalayas": true, "arbeitnow": true },
 
-  "_employersHelp": "Local employers pulled automatically. type can be greenhouse, lever, smartrecruiters or rss. id is the company's name in that system's web address. Add more by copying a line.",
+  "_employersHelp": "Employers whose public job lists are read automatically (all checked: public, no key, and their robots.txt allows it). type: greenhouse, lever, ashby, smartrecruiters, oracle, applitrack, paylocity or rss. Copy a line to add one.",
   "employers": [
-    { "name": "Boyd Gaming (IP Casino Biloxi)", "type": "smartrecruiters", "id": "BoydGaming", "city": "Biloxi" }
+    { "name": "Boyd Gaming (IP Casino Biloxi)", "type": "smartrecruiters", "id": "BoydGaming", "city": "Biloxi" },
+    { "name": "Memorial Hospital Gulfport", "type": "oracle", "host": "wearememorial-ibrkjb.fa.ocs.oraclecloud.com", "site": "CX_1", "lat": 30.41, "lon": -88.93, "radius": 40, "page": "https://wearememorial.com/about-us/careers/" },
+    { "name": "Dollar General", "type": "oracle", "host": "ibxwjb.fa.ocs.oraclecloud.com", "site": "CX_1", "lat": 30.41, "lon": -88.93, "radius": 40, "page": "https://careers.dollargeneral.com/" },
+    { "name": "AutoZone", "type": "oracle", "host": "egud.fa.us2.oraclecloud.com", "site": "CX_1", "lat": 30.41, "lon": -88.93, "radius": 40, "page": "https://careers.autozone.com/" },
+    { "name": "Sherwin-Williams", "type": "oracle", "host": "ejhp.fa.us6.oraclecloud.com", "site": "CX_2", "lat": 30.41, "lon": -88.93, "radius": 40, "page": "https://careers.sherwin-williams.com/" },
+    { "name": "Quest Diagnostics", "type": "oracle", "host": "hdox.fa.us6.oraclecloud.com", "site": "CX_1", "lat": 30.41, "lon": -88.93, "radius": 40, "page": "https://careers.questdiagnostics.com/" },
+    { "name": "Securitas Security", "type": "oracle", "host": "ekaw.fa.us2.oraclecloud.com", "site": "CX", "lat": 30.41, "lon": -88.93, "radius": 40, "page": "https://www.securitasinc.com/careers/" },
+    { "name": "Ocean Springs School District", "type": "applitrack", "id": "ossdms", "city": "Ocean Springs" },
+    { "name": "Gulfport School District", "type": "applitrack", "id": "gulfportschools", "city": "Gulfport" },
+    { "name": "Long Beach School District", "type": "applitrack", "id": "lbsdk12", "city": "Long Beach" },
+    { "name": "Jackson County School District", "type": "applitrack", "id": "jcsd", "city": "Vancleave" },
+    { "name": "Pass Christian School District", "type": "applitrack", "id": "pck12", "city": "Pass Christian" },
+    { "name": "Bay St. Louis-Waveland School District", "type": "applitrack", "id": "bwsd", "city": "Bay St. Louis" },
+    { "name": "George County School District", "type": "applitrack", "id": "gcsdms", "city": "Lucedale" },
+    { "name": "Margaritaville Resort Biloxi", "type": "paylocity", "id": "2f954b56-d5a2-400f-ac9b-270667909896", "city": "Biloxi" }
   ],
 
   "_townsHelp": "Map positions for towns, used for distance when a local job only gives a town name.",
   "towns": {
-    "Ocean Springs": [30.4113, -88.8278], "Biloxi": [30.3960, -88.8853], "D'Iberville": [30.4263, -88.8909],
-    "Gautier": [30.3858, -88.6117], "Pascagoula": [30.3658, -88.5561], "Moss Point": [30.4116, -88.5345],
-    "Gulfport": [30.3674, -89.0928], "Long Beach": [30.3505, -89.1528], "Pass Christian": [30.3155, -89.2475]
+    "Ocean Springs": [30.4113, -88.8278], "Biloxi": [30.3960, -88.8853], "D'Iberville": [30.4263, -88.8909], "Diberville": [30.4263, -88.8909],
+    "St. Martin": [30.4380, -88.8687], "Gautier": [30.3858, -88.6117], "Pascagoula": [30.3658, -88.5561], "Moss Point": [30.4116, -88.5345],
+    "Escatawpa": [30.4402, -88.5436], "Vancleave": [30.5405, -88.6875], "Hurley": [30.6610, -88.4942], "Lucedale": [30.9252, -88.5900],
+    "Gulfport": [30.3674, -89.0928], "Gulf Port": [30.3674, -89.0928], "Long Beach": [30.3505, -89.1528], "Pass Christian": [30.3155, -89.2475],
+    "Saucier": [30.6357, -89.1350], "Lyman": [30.4947, -89.1309], "Orange Grove": [30.4535, -89.0975], "Wiggins": [30.8582, -89.1353],
+    "Diamondhead": [30.3947, -89.3631], "Bay St. Louis": [30.3088, -89.3300], "Bay Saint Louis": [30.3088, -89.3300], "Waveland": [30.2868, -89.3762],
+    "Kiln": [30.4091, -89.4350], "Picayune": [30.5255, -89.6795], "Grand Bay": [30.4763, -88.3422], "Theodore": [30.5477, -88.1753],
+    "Mobile": [30.6954, -88.0399], "Perkinston": [30.7799, -89.1378], "Wade": [30.6371, -88.5717],
+    "McHenry": [30.7088, -89.1367], "Mc Henry": [30.7088, -89.1367]
   },
 
-  "_careerPagesHelp": "Big employers whose job sites can't be read automatically. A button for each shows to people living within 'radiusMiles' of the area's center.",
+  "_careerPagesHelp": "Employers whose job sites can't be read automatically (no public list, or their rules block robots). A button for each shows to people living within 'radiusMiles' of the area's center.",
   "careerAreas": [
     {
       "area": "Mississippi Gulf Coast", "lat": 30.41, "lon": -88.93, "radiusMiles": 60,
       "pages": [
         { "name": "Keesler Air Force Base (USAJOBS)", "url": "https://www.usajobs.gov/search/results/?l=Biloxi%2C%20Mississippi&r=25" },
-        { "name": "MGCCC part-time jobs", "url": "https://mgccc.peopleadmin.com/postings/search?utf8=%E2%9C%93&query=&query_v0_posted_at_date=&query_position_type_id%5B%5D=4&435=&commit=Search" },
         { "name": "Ingalls Shipbuilding (HII)", "url": "https://www.hii.com/careers/ingalls-shipbuilding" },
         { "name": "Singing River Health System", "url": "https://singingriverhealthsystem.com/careers/" },
-        { "name": "Memorial Health System Gulfport", "url": "https://wearememorial.com/about-us/careers/" },
         { "name": "Beau Rivage (MGM)", "url": "https://careers.mgmresorts.com/" },
         { "name": "Hard Rock Biloxi", "url": "https://www.hrhcbiloxi.com/careers.aspx" },
+        { "name": "Scarlet Pearl Casino", "url": "https://www.scarletpearlcasino.com/careers/" },
         { "name": "Keesler Federal Credit Union", "url": "https://www.kfcu.org/about/careers" },
+        { "name": "Hancock Whitney Bank", "url": "https://www.hancockwhitney.com/company-careers" },
+        { "name": "Coast Electric Power", "url": "https://www.coastelectric.coop/careers" },
         { "name": "Chevron Pascagoula Refinery", "url": "https://careers.chevron.com/" },
+        { "name": "MGCCC (college) jobs", "url": "https://mgccc.peopleadmin.com/postings/search" },
+        { "name": "Biloxi Public Schools", "url": "https://www.biloxischools.net/18539" },
+        { "name": "Harrison County Schools", "url": "https://harrison.k12.ms.us/21660_3" },
+        { "name": "Pascagoula-Gautier Schools", "url": "https://pgsd.ms/classified-employment" },
+        { "name": "City of Ocean Springs jobs", "url": "https://oceansprings-ms.gov/Jobs.aspx" },
         { "name": "Mississippi State Jobs (MSPB)", "url": "https://www.governmentjobs.com/careers/mississippi" }
       ]
     }
