@@ -4,6 +4,10 @@ Uses the GitHub CLI (gh) that is already signed in on this PC. No API keys.
   python scripts/apply_queue.py list                      -> queue, profile, and saved answers (JSON)
   python scripts/apply_queue.py set JOB_ID STATUS "note"  -> STATUS: working, needs-you, filled, submitted, skipped, waiting
   python scripts/apply_queue.py ask JOB_ID "question" [choice1|choice2]  -> puts a question on the app's Questions page
+  python scripts/apply_queue.py applied             -> jobs marked Applied + email ids already saved as replies
+  python scripts/apply_queue.py reply EMAIL_ID JOB_ID|- KIND "summary" [from] [date] [url] [company] [title]
+        KIND: interview, offer, next-step, received, rejected, other   -> shows in the app under My jobs > Replies
+  python scripts/apply_queue.py clear               -> empties the queue
 """
 import json
 import subprocess
@@ -72,6 +76,28 @@ def main():
         waiting = [{"q": q["q"], "job": (q.get("job") or {}).get("title")} for q in state.get("questions", {}).values() if not q.get("a")]
         print(json.dumps({"queue": queue, "profile": (state.get("profile") or {}).get("data", {}),
                           "savedAnswers": answers, "unansweredQuestions": waiting}, indent=1, ensure_ascii=False))
+        return
+
+    if cmd == "applied":
+        out = [{"id": jid, "title": v["job"].get("title"), "company": v["job"].get("company"),
+                "appliedOn": time.strftime("%Y-%m-%d", time.localtime(v.get("t", 0) / 1000))}
+               for jid, v in jobs.items() if v.get("s") == "applied" and v.get("job")]
+        known = list(state.get("replies", {}).keys())
+        print(json.dumps({"applied": out, "alreadySavedEmailIds": known}, indent=1, ensure_ascii=False))
+        return
+
+    if cmd == "reply" and len(sys.argv) >= 6:
+        # reply EMAIL_ID JOB_ID|- KIND "summary" [from] [date] [url] [company] [title]
+        rid, jid, kind, summary = sys.argv[2:6]
+        extra = sys.argv[6:] + [""] * 5
+        sender, date, url, company, title = extra[:5]
+        job = (jobs.get(jid) or {}).get("job", {}) if jid != "-" else {}
+        state.setdefault("replies", {})[rid] = {
+            "jobId": jid if jid != "-" else None, "kind": kind, "summary": summary, "from": sender, "date": date,
+            "url": url, "company": company or job.get("company"), "title": title or job.get("title"),
+            "seen": False, "t": now()}
+        save(gid, state)
+        print(f"Saved reply {rid} ({kind}).")
         return
 
     if cmd == "clear":
