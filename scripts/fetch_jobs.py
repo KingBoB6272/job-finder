@@ -1,7 +1,10 @@
-"""Daily job fetcher. Uses only free public job APIs that need no key or account.
+"""Daily job collector. Uses only free public job APIs that need no key or account.
 
-Run:  python scripts/fetch_jobs.py
-Writes docs/jobs.json, which the web app reads.
+It gathers a wide set of jobs for everyone who uses the app and labels each one
+(full-time? needs experience? senior? volunteer?). Each person's own filters and
+ranking happen in their browser, using their own resume.
+
+Run:  python scripts/fetch_jobs.py      Writes docs/jobs.json
 """
 import hashlib
 import html
@@ -39,7 +42,6 @@ def strip_html(s):
 
 
 def iso(value):
-    """Turn many date styles into YYYY-MM-DD."""
     if value in (None, ""):
         return ""
     try:
@@ -48,8 +50,7 @@ def iso(value):
             if v > 1e12:
                 v /= 1000
             return datetime.fromtimestamp(v, tz=timezone.utc).strftime("%Y-%m-%d")
-        s = str(value).replace("Z", "+00:00")
-        return datetime.fromisoformat(s[:19]).strftime("%Y-%m-%d")
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")[:19]).strftime("%Y-%m-%d")
     except Exception:
         try:
             from email.utils import parsedate_to_datetime
@@ -58,18 +59,9 @@ def iso(value):
             return ""
 
 
-def miles(lat1, lon1, lat2, lon2):
-    r = 3958.8
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
-
-
 def money(lo, hi, period="", cur="USD"):
     try:
-        lo = float(lo or 0)
-        hi = float(hi or 0)
+        lo, hi = float(lo or 0), float(hi or 0)
     except (TypeError, ValueError):
         return ""
     if not lo and not hi:
@@ -87,6 +79,17 @@ def money(lo, hi, period="", cur="USD"):
     return f"{f(lo or hi)}{unit}"
 
 
+def pay_number(pay):
+    """Rough yearly pay, for sorting. 0 if unknown."""
+    nums = [float(n.replace(",", "")) for n in re.findall(r"[\d,]+(?:\.\d+)?", pay or "")]
+    if not nums:
+        return 0
+    v = min(nums)
+    if "k" in (pay or "").lower() and v < 1000:
+        v *= 1000
+    return round(v * 2080) if "/hr" in (pay or "") else round(v)
+
+
 US_OK = re.compile(r"(^|[^a-z])(us|usa|u\.s\.?|united states|america|americas|north america|worldwide|anywhere|global|remote)([^a-z]|$)")
 
 
@@ -95,9 +98,10 @@ def us_friendly(loc):
     return (not loc) or bool(US_OK.search(loc))
 
 
+# ---------- labels: full-time / experience / senior / volunteer ----------
+
 FULL_TIME = re.compile(r"\bfull[\s-]?time\b|\bpermanent\b", re.I)
 PART_TIME = re.compile(r"\bpart[\s-]?time\b|\bprn\b|\bper diem\b|\bseasonal\b|\bon[\s-]?call\b|\bflexible hours\b", re.I)
-# "2+ years of experience", "minimum 3 years experience", "1-2 years' related experience", "at least one year of experience"
 NUM = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
 EXP_YEARS = re.compile(
     rf"(?:at least|minimum(?: of)?|min\.?)?\s*{NUM}\s*(?:\+|plus)?\s*(?:(?:-|–|to|or)\s*{NUM}\s*)?(?:years?|yrs?)['’]?\s*"
@@ -105,102 +109,92 @@ EXP_YEARS = re.compile(
 EXP_WORDS = re.compile(r"\bexperience (?:is )?required\b|\brequires? (?:prior |previous )?experience\b|"
                        r"\bproven (?:track record|experience)\b|\bexperienced (?:professional|technician|analyst|engineer)\b", re.I)
 SENIOR_LEVELS = re.compile(r"senior|mid[\s-]?(?:senior|level|weight)|experienced|lead|manager|director|executive|expert", re.I)
+ENTRY = re.compile(r"entry[\s-]?level|no experience|junior|\bjr\.?\b|intern(ship)?\b|trainee|apprentice|we will train|will train|student", re.I)
 
 
-def hard_block(title, jtype, fulltext, level):
-    """Returns why a job is thrown out, or '' to keep it. Rules are switched on in config.json."""
-    rules = CONFIG.get("hardFilters", {})
-    if rules.get("noFullTime"):
-        if FULL_TIME.search(jtype) and not PART_TIME.search(jtype):
-            return "full-time"
-        if not jtype and FULL_TIME.search(title + " " + fulltext) and not PART_TIME.search(title + " " + fulltext):
-            return "full-time"
-    if rules.get("noExperienceNeeded"):
-        lowered = " " + title.lower() + " "
-        if any(w in lowered for w in CONFIG["seniorWords"]) and "shift lead" not in lowered:
-            return "senior title"
-        if level and SENIOR_LEVELS.search(level):
-            return "needs experience"
-        if EXP_YEARS.search(fulltext) or EXP_WORDS.search(fulltext):
-            return "needs experience"
-    return ""
+def labels(title, jtype, text, level):
+    both = title + " " + text
+    lowered = " " + title.lower() + " "
+    full = bool(FULL_TIME.search(jtype)) or (not jtype and bool(FULL_TIME.search(both)))
+    part = bool(PART_TIME.search(jtype)) or bool(PART_TIME.search(both))
+    senior = (any(w in lowered for w in CONFIG["seniorWords"]) and "shift lead" not in lowered) or \
+        bool(level and SENIOR_LEVELS.search(level))
+    needs_exp = senior or bool(EXP_YEARS.search(text)) or bool(EXP_WORDS.search(text))
+    return {
+        "fullTime": full and not part,
+        "partTime": part,
+        "needsExp": needs_exp,
+        "senior": senior,
+        "entry": bool(ENTRY.search(both + " " + (level or ""))) and not senior,
+        "volunteer": bool(re.search(r"\bvolunteer|\bunpaid\b", title + " " + jtype, re.I)),
+    }
 
 
 def job(source, title, company, url, *, location="", remote=False, date="", pay="", jtype="",
         desc="", lat=None, lon=None, source_url="", level=""):
     title = strip_html(title)
-    company = strip_html(company) or "Unknown company"
-    jtype_clean = (jtype or "").replace("_", "-").lower()
-    blocked = hard_block(title, jtype_clean, strip_html(desc), level or "")
-    return {
-        "_block": blocked,
+    text = strip_html(desc)
+    jtype = (jtype or "").replace("_", "-").lower()
+    j = {
         "id": hashlib.sha1(f"{source}|{url}".encode()).hexdigest()[:12],
         "title": title,
-        "company": company,
+        "company": strip_html(company) or "Unknown company",
         "url": url,
         "location": re.sub(r"(,\s*)+", ", ", strip_html(location)).strip(", ") or ("Remote" if remote else ""),
         "remote": bool(remote),
         "posted": iso(date),
         "pay": pay,
-        "type": jtype_clean,
-        "desc": strip_html(desc)[:600],
+        "payYear": pay_number(pay),
+        "type": jtype,
+        "desc": text[:500],
         "source": source,
         "sourceUrl": source_url,
         "lat": lat,
         "lon": lon,
     }
+    j.update(labels(title, jtype, text, level or ""))
+    return j
 
 
 # ---------- remote feeds ----------
 
 def remotive():
-    seen, out = set(), []
-    for word in CONFIG["searchWords"]:
-        data = get("https://remotive.com/api/remote-jobs?search=" + urllib.parse.quote(word))
-        for j in data.get("jobs", []):
-            if j["id"] in seen or not us_friendly(j.get("candidate_required_location")):
-                continue
-            seen.add(j["id"])
-            out.append(job("Remotive", j["title"], j["company_name"], j["url"], remote=True,
-                           location=j.get("candidate_required_location") or "Remote",
-                           date=j.get("publication_date"), pay=j.get("salary") or "",
-                           jtype=j.get("job_type"), desc=j.get("description"),
-                           source_url="https://remotive.com"))
-        time.sleep(1)
-    return out
+    data = get("https://remotive.com/api/remote-jobs")  # once a day, as Remotive asks
+    return [job("Remotive", j["title"], j["company_name"], j["url"], remote=True,
+                location=j.get("candidate_required_location") or "Remote", date=j.get("publication_date"),
+                pay=j.get("salary") or "", jtype=j.get("job_type"), desc=j.get("description"),
+                source_url="https://remotive.com")
+            for j in data.get("jobs", []) if us_friendly(j.get("candidate_required_location"))]
 
 
 def remoteok():
-    out = []
-    for j in get("https://remoteok.com/api")[1:]:
-        if not us_friendly(j.get("location")):
-            continue
-        out.append(job("Remote OK", j.get("position"), j.get("company"), j.get("url"), remote=True,
-                       location=j.get("location") or "Remote", date=j.get("date"),
-                       pay=money(j.get("salary_min"), j.get("salary_max")),
-                       desc=" ".join(j.get("tags") or []) + " " + (j.get("description") or ""),
-                       source_url="https://remoteok.com"))
-    return out
+    return [job("Remote OK", j.get("position"), j.get("company"), j.get("url"), remote=True,
+                location=j.get("location") or "Remote", date=j.get("date"),
+                pay=money(j.get("salary_min"), j.get("salary_max")),
+                desc=" ".join(j.get("tags") or []) + " " + (j.get("description") or ""),
+                source_url="https://remoteok.com")
+            for j in get("https://remoteok.com/api")[1:] if us_friendly(j.get("location"))]
 
 
 def jobicy():
-    out = []
     data = get("https://jobicy.com/api/v2/remote-jobs?count=100&geo=usa")
-    for j in data.get("jobs", []):
-        out.append(job("Jobicy", j["jobTitle"], j["companyName"], j["url"], remote=True,
-                       location=j.get("jobGeo") or "USA", date=j.get("pubDate"),
-                       pay=money(j.get("salaryMin"), j.get("salaryMax"), j.get("salaryPeriod"), j.get("salaryCurrency")),
-                       jtype=", ".join(j.get("jobType") or []),
-                       desc=(j.get("jobLevel") or "") + " " + (j.get("jobExcerpt") or ""),
-                       level=j.get("jobLevel") or "",
-                       source_url="https://jobicy.com"))
-    return out
+    return [job("Jobicy", j["jobTitle"], j["companyName"], j["url"], remote=True,
+                location=j.get("jobGeo") or "USA", date=j.get("pubDate"),
+                pay=money(j.get("salaryMin"), j.get("salaryMax"), j.get("salaryPeriod"), j.get("salaryCurrency")),
+                jtype=", ".join(j.get("jobType") or []),
+                desc=(j.get("jobLevel") or "") + " " + (j.get("jobExcerpt") or "") + " " + strip_html(j.get("jobDescription")),
+                level=j.get("jobLevel") or "", source_url="https://jobicy.com")
+            for j in data.get("jobs", [])]
 
 
 def himalayas():
     seen, out = set(), []
-    for word in CONFIG["searchWords"]:
-        data = get("https://himalayas.app/jobs/api/search?country=US&q=" + urllib.parse.quote(word))
+    for word in CONFIG["poolSearches"]:
+        try:
+            data = get("https://himalayas.app/jobs/api/search?country=US&q=" + urllib.parse.quote(word))
+        except Exception as e:
+            print(f"    himalayas '{word}' skipped: {e}", file=sys.stderr)
+            continue
         for j in data.get("jobs", []):
             link = j.get("applicationLink") or j.get("guid")
             restr = ", ".join(j.get("locationRestrictions") or [])
@@ -211,24 +205,19 @@ def himalayas():
                            location=restr or "Remote", date=j.get("pubDate"),
                            pay=money(j.get("minSalary"), j.get("maxSalary"), j.get("salaryPeriod"), j.get("currency")),
                            jtype=j.get("employmentType"),
-                           desc=" ".join(j.get("seniority") or []) + " " + (j.get("excerpt") or ""),
-                           level=" ".join(j.get("seniority") or []),
-                           source_url="https://himalayas.app"))
-        time.sleep(1)
+                           desc=" ".join(j.get("seniority") or []) + " " + (j.get("excerpt") or "") + " " + strip_html(j.get("description")),
+                           level=" ".join(j.get("seniority") or []), source_url="https://himalayas.app"))
+        time.sleep(1.5)
     return out
 
 
 def arbeitnow():
-    out = []
     data = get("https://www.arbeitnow.com/api/job-board-api")
-    for j in data.get("data", []):
-        if not j.get("remote") or not us_friendly(j.get("location")):
-            continue
-        out.append(job("Arbeitnow", j["title"], j["company_name"], j["url"], remote=True,
-                       location=j.get("location") or "Remote", date=j.get("created_at"),
-                       jtype=", ".join(j.get("job_types") or []), desc=j.get("description"),
-                       source_url="https://www.arbeitnow.com"))
-    return out
+    return [job("Arbeitnow", j["title"], j["company_name"], j["url"], remote=True,
+                location=j.get("location") or "Remote", date=j.get("created_at"),
+                jtype=", ".join(j.get("job_types") or []), desc=j.get("description"),
+                source_url="https://www.arbeitnow.com")
+            for j in data.get("data", []) if j.get("remote") and us_friendly(j.get("location"))]
 
 
 # ---------- local employer boards ----------
@@ -282,56 +271,6 @@ def rss(emp):
                 source_url=emp["url"]) for it in root.iter("item")]
 
 
-# ---------- scoring ----------
-
-def has(text, words):
-    return [w for w in words if w in text]
-
-
-def score(j):
-    title = " " + j["title"].lower() + " "
-    text = title + " " + j["desc"].lower() + " " + j["type"]
-    s, why = 0, []
-    strong = has(title, CONFIG["titleStrong"])
-    medium = has(title, CONFIG["titleMedium"])
-    if strong:
-        s += 50; why.append("job title matches IT support")
-    elif medium:
-        s += 25; why.append("job title is tech related")
-    skills = has(text, CONFIG["skills"])
-    if skills:
-        s += min(20, 4 * len(skills)); why.append("uses your skills: " + ", ".join(skills[:4]))
-    if has(text, CONFIG["entryWords"]):
-        s += 10; why.append("entry level friendly")
-    if "part" in j["type"] or "part-time" in text or "part time" in text:
-        s += 10; why.append("part-time")
-    elif "full" in j["type"]:
-        s -= 5
-    senior = [w for w in has(title, CONFIG["seniorWords"]) if not ("lead" in w and "shift" in title)]
-    if senior or has(text, ["5+ years", "7+ years", "10+ years"]):
-        s -= 35; why.append("may want more experience")
-    if j.get("local"):
-        s += 15; why.append("close to home")
-    if not strong and not medium:
-        s = min(s, 20)  # not a tech job: keep it, but low on the list
-    j["score"] = max(0, min(100, s))
-    j["why"] = why
-
-
-def place(j):
-    home = CONFIG["home"]
-    if j["lat"] is not None and j["lon"] is not None:
-        d = miles(home["lat"], home["lon"], j["lat"], j["lon"])
-        j["miles"] = round(d, 1)
-        j["local"] = (not j["remote"]) and d <= CONFIG["radiusMiles"]
-    else:
-        towns = CONFIG["localTowns"]
-        hit = next((t for t in towns if t.lower() in j["location"].lower()), None)
-        j["miles"] = round(miles(home["lat"], home["lon"], *towns[hit]), 1) if hit else None
-        j["local"] = (not j["remote"]) and bool(hit) and j["miles"] <= CONFIG["radiusMiles"]
-    j.pop("lat", None); j.pop("lon", None)
-
-
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
@@ -366,55 +305,50 @@ def main():
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     cutoff = datetime.now(timezone.utc).timestamp() - MAX_AGE_DAYS * 86400
+    towns = CONFIG.get("towns", {})
     keep, by_key, by_url = [], {}, {}
-    removed = {}
     for j in results:
-        if not j["title"] or not j["url"]:
+        if not j["title"] or not j["url"] or not j["url"].startswith("http"):
             continue
-        why_out = j.pop("_block", "")
-        if why_out:  # hard filter: never shown
-            removed[why_out] = removed.get(why_out, 0) + 1
-            continue
-        place(j)
-        score(j)
-        if not j["local"] and (not j["remote"] or j["score"] < 30):
-            continue  # far-away on-site jobs and weak remote matches are dropped
         if j["posted"]:
             try:
                 if datetime.fromisoformat(j["posted"]).replace(tzinfo=timezone.utc).timestamp() < cutoff:
                     continue
             except ValueError:
                 pass
+        if not j["remote"] and j["lat"] is None:  # local job with only a town name: look it up
+            hit = next((t for t in towns if t.lower() in j["location"].lower()), None)
+            if hit:
+                j["lat"], j["lon"] = towns[hit]
+        if not j["remote"] and j["lat"] is None:
+            continue  # on-site job we can't place on a map: nobody could tell if it's near them
+        if j["lat"] is not None:
+            j["lat"], j["lon"] = round(j["lat"], 4), round(j["lon"], 4)
         j["firstSeen"] = old.get(j["id"], {}).get("firstSeen", today)
         key = norm(j["company"]) + "|" + norm(j["title"]) + "|" + ("remote" if j["remote"] else norm(j["location"]))
         dup = by_key.get(key) or by_url.get(j["url"])
-        if dup:  # same job from two places: keep the one with more info
+        if dup:  # same job from two places: keep one, with the most info
             if not dup["pay"] and j["pay"]:
-                dup["pay"] = j["pay"]
-            if j["source"] not in dup.setdefault("alsoOn", []) and j["source"] != dup["source"]:
+                dup["pay"], dup["payYear"] = j["pay"], j["payYear"]
+            if j["source"] != dup["source"] and j["source"] not in dup.setdefault("alsoOn", []):
                 dup["alsoOn"].append(j["source"])
             continue
         by_key[key] = j
         by_url[j["url"]] = j
         keep.append(j)
 
-    keep.sort(key=lambda j: (not j["local"], -j["score"], j["posted"] or ""), reverse=False)
+    keep.sort(key=lambda j: j["posted"] or "", reverse=True)
     out = {
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "home": CONFIG["home"]["name"],
-        "radiusMiles": CONFIG["radiusMiles"],
         "sources": status,
-        "careerPages": CONFIG["careerPages"],
-        "searchWords": CONFIG["searchWords"],
-        "jobType": CONFIG["jobType"],
-        "filteredOut": removed,
+        "careerAreas": CONFIG.get("careerAreas", []),
         "jobs": keep,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    local = sum(1 for j in keep if j["local"])
-    print(f"Hard filters removed: {removed}")
-    print(f"Saved {len(keep)} jobs ({local} local, {len(keep) - local} remote) to {OUT}")
+    OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    local = sum(1 for j in keep if not j["remote"])
+    print(f"Saved {len(keep)} jobs ({local} on-site, {len(keep) - local} remote), "
+          f"{OUT.stat().st_size // 1024} KB, to {OUT}")
     if not any(s["ok"] for s in status.values()):
         sys.exit("Every job source failed.")
 
