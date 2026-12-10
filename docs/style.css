@@ -201,6 +201,11 @@ label { display: block; font-weight: 700; margin: 14px 0 6px; }
 .tab span { font-size: 1.45rem; filter: grayscale(1); opacity: .7; }
 .tab.on { color: var(--brand); }
 .tab.on span { filter: none; opacity: 1; }
+.tab { position: relative; }
+.tab[data-badge]:not([data-badge="0"])::after {
+  content: attr(data-badge); position: absolute; top: 4px; left: calc(50% + 8px); min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 99px; background: #dc2626; color: #fff; font-size: .72rem; font-weight: 800; display: grid; place-items: center;
+}
 @media (min-width: 900px) { .tabs { max-width: 560px; left: 50%; transform: translateX(-50%); bottom: 14px; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); } }
 
 .toast {
@@ -212,3 +217,17 @@ dialog { width: min(680px, 96vw); max-height: 92vh; border: 0; border-radius: 20
 dialog::backdrop { background: rgba(15,23,42,.55); }
 .sticky { position: sticky; bottom: -18px; background: var(--card); padding: 10px 0; }
 [hidden] { display: none !important; }
+
+/* ---------- passcode, Claude queue, questions ---------- */
+.gate-card { max-width: 440px; margin-top: 8vh; text-align: center; }
+.gate-card label, .gate-card input { text-align: left; }
+.gate-card input { font-size: 1.15rem; }
+.claude-status { font-size: .9rem; font-weight: 700; padding: 8px 12px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); }
+.claude-status.warn { background: var(--amber-soft); color: var(--amber); }
+.claude-status.good { background: var(--green-soft); color: var(--green); }
+.questions { border: 2px solid var(--amber); background: var(--amber-soft); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+.questions h2 { color: var(--amber); }
+.question { background: var(--card); border-radius: 14px; padding: 12px; margin-top: 10px; }
+.question .q { font-weight: 800; }
+.question .for { color: var(--muted); font-size: .85rem; margin-bottom: 6px; }
+.question textarea { min-height: 70px; margin-bottom: 8px; }
