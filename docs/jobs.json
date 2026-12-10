@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10T05:10:48+00:00",
+ "updated": "2026-12-10T05:42:23+00:00",
  "home": "Ocean Springs, MS",
  "radiusMiles": 25,
  "sources": {
@@ -9,7 +9,7 @@
   },
   "remoteok": {
    "ok": true,
-   "count": 67
+   "count": 66
   },
   "jobicy": {
    "ok": true,
@@ -78,9 +78,9 @@
  ],
  "jobType": "part-time",
  "filteredOut": {
-  "full-time": 219,
+  "full-time": 220,
   "needs experience": 26,
-  "senior title": 38
+  "senior title": 36
  },
  "jobs": [
   {
