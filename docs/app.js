@@ -5,7 +5,7 @@
 // ---------- storage ----------
 const STATE_KEY = "jf.state", SYNC_KEY = "jf.sync";
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-const blank = () => ({ jobs: {}, profile: { data: {}, t: 0 }, prefs: { data: {}, t: 0 } });
+const blank = () => ({ jobs: {}, profile: { data: {}, t: 0 }, prefs: { data: {}, t: 0 }, settings: { data: {}, t: 0 }, questions: {} });
 let state = Object.assign(blank(), load(STATE_KEY, {}));
 let sync = load(SYNC_KEY, { token: "", gistId: "", last: 0 });
 const saveState = (fromSync) => { localStorage.setItem(STATE_KEY, JSON.stringify(state)); if (!fromSync) scheduleSync(); };
@@ -316,9 +316,20 @@ function mark(job, s, force) {
   const { id, title, company, url, location, pay, remote, miles: mi, source, posted, desc, type } = job;
   state.jobs[job.id] = { s: next, t: Date.now(), job: { id, title, company, url, location, pay, remote, miles: mi, source, posted, type, desc: (desc || "").slice(0, 300) } };
   saveState(); renderJobs(); renderMine(); renderHeader();
-  if (!force) toast({ saved: "Saved to My jobs ⭐", hidden: "Hidden. Find it in My jobs → Hidden", applied: "Marked as applied 🎉" }[next] || "Undone");
+  if (!force) toast({ saved: "Saved to My jobs ⭐", hidden: "Hidden. Find it in My jobs → Hidden", applied: "Marked as applied 🎉", queued: "Back in Claude's queue" }[next] || "Undone");
 }
+const claudeOn = () => !!(state.settings && state.settings.data && state.settings.data.claude);
 function quickApply(job) {
+  if (claudeOn()) {
+    if (status(job.id) === "queued") { go("mine"); pickMine("queued"); return; }
+    mark(job, "queued", true);
+    const e = state.jobs[job.id];
+    e.claude = { status: "waiting", note: "Waiting for Claude", t: Date.now() };
+    e.coverNote = coverNote(job);
+    saveState(); renderMine();
+    toast(sync.token ? "🤖 Sent to Claude's queue. On your PC, tell Claude: \"do my apply queue\"." : "🤖 Added to the queue. Turn on sync in Settings so it reaches your PC.", 5000);
+    return;
+  }
   const text = coverNote(job);
   copyText(text);
   window.open(safeUrl(job.url), "_blank", "noopener"); // right away, so phones don't block it
@@ -359,7 +370,8 @@ function card(job) {
       job.entry ? el("span", { class: "pill green" }, "🌱 Beginner friendly") : null,
       job.posted ? el("span", { class: "pill muted" }, "📅 " + ago(job.posted)) : null),
     job.hits && job.hits.length ? el("div", { class: "hits" }, el("span", { class: "hits-label" }, "Your skills:"), job.hits.slice(0, 5).map((h) => el("span", { class: "hit" }, "✓ " + h))) : null,
-    el("button", { class: "btn primary full quick", onclick: () => quickApply(job) }, "⚡ Quick Apply"),
+    s === "queued" ? claudeBox(job) : null,
+    el("button", { class: "btn primary full quick", onclick: () => quickApply(job) }, claudeOn() ? (s === "queued" ? "🤖 In Claude's queue" : "🤖 Quick Apply with Claude") : "⚡ Quick Apply"),
     el("div", { class: "mini-row" },
       el("button", { class: "mini" + (s === "saved" ? " on" : ""), onclick: () => mark(job, "saved") }, el("span", { "aria-hidden": "true" }, s === "saved" ? "★" : "☆"), s === "saved" ? "Saved" : "Save"),
       el("button", { class: "mini" + (s === "applied" ? " on good" : ""), onclick: () => mark(job, "applied") }, el("span", { "aria-hidden": "true" }, "✓"), "Applied"),
@@ -375,7 +387,7 @@ function renderJobs() {
   const list = $("#job-list"); list.replaceChildren();
   const q = $("#q").value.trim().toLowerCase();
   const pick = { best: (j) => j.score >= 35, near: (j) => j.local, remote: (j) => j.remote, all: () => true }[filter];
-  let jobs = ranked.filter((j) => !["hidden", "applied"].includes(status(j.id)) && pick(j));
+  let jobs = ranked.filter((j) => !["hidden", "applied", "queued"].includes(status(j.id)) && pick(j));
   if (q) jobs = jobs.filter((j) => (j.title + " " + j.company + " " + (j.desc || "")).toLowerCase().includes(q));
   const sort = $("#sort").value;
   jobs.sort(sort === "new" ? (a, b) => (b.posted || "").localeCompare(a.posted || "")
@@ -396,14 +408,61 @@ function renderJobs() {
   if (jobs.length > shown) list.append(el("button", { class: "btn full more", onclick: () => { shown += 30; renderJobs(); } }, `Show more (${jobs.length - shown} left)`));
 }
 
+// ---------- Claude queue + questions ----------
+const CLAUDE_WORDS = {
+  waiting: ["⏳ Waiting for Claude", ""], working: ["🤖 Claude is filling it out", ""],
+  "needs-info": ["❓ Claude needs an answer from you (see Questions above)", "warn"],
+  "needs-you": ["👋 Your turn: open the job to sign in, upload, or check", "warn"],
+  filled: ["✅ Filled out. Waiting for you to check it and submit", "good"],
+  submitted: ["🎉 Submitted", "good"], skipped: ["⏭ Skipped", "warn"],
+};
+function claudeBox(job) {
+  const c = (state.jobs[job.id] || {}).claude || { status: "waiting" };
+  const [words, tone] = CLAUDE_WORDS[c.status] || [c.status, ""];
+  return el("div", { class: "claude-status " + tone }, words, c.note && c.note !== words ? el("div", { style: "font-weight:500" }, c.note) : null);
+}
+function renderQuestions() {
+  const box = $("#questions-box");
+  const open = Object.entries(state.questions || {}).filter(([, q]) => !q.a).sort((a, b) => a[1].t - b[1].t);
+  box.hidden = !open.length; box.replaceChildren();
+  const tab = document.querySelector('.tab[data-view="mine"]');
+  if (tab) tab.dataset.badge = open.length;
+  if (!open.length) return;
+  box.append(el("div", { class: "questions" },
+    el("h2", {}, `❓ Claude has ${open.length} question${open.length > 1 ? "s" : ""} for you`),
+    el("p", { class: "hint" }, "Answer these so Claude can finish your applications. Your answers are saved and reused for future jobs."),
+    open.map(([id, q]) => {
+      const ta = el("textarea", { "aria-label": q.q, placeholder: "Your answer" });
+      return el("div", { class: "question" },
+        el("div", { class: "q" }, q.q),
+        q.job ? el("div", { class: "for" }, "For: " + q.job.title + " at " + q.job.company) : null,
+        q.choices && q.choices.length ? el("div", { class: "pick-chips" }, q.choices.map((ch) => el("button", { type: "button", class: "pick", onclick: () => { ta.value = ch; } }, ch))) : null,
+        ta,
+        el("button", { class: "btn primary full", onclick: () => {
+          if (!ta.value.trim()) { toast("Type an answer first"); return; }
+          state.questions[id] = { ...q, a: ta.value.trim(), t: Date.now() };
+          saveState(); renderQuestions(); toast("Answer saved ✓ Claude will use it");
+        } }, "Save answer"));
+    })));
+}
+function pickMine(which) {
+  mineFilter = which;
+  document.querySelectorAll("[data-mine]").forEach((x) => x.classList.toggle("on", x.dataset.mine === which));
+  renderMine();
+}
+
 function renderMine() {
+  renderQuestions();
+  const anyQueued = Object.values(state.jobs).some((v) => v.s === "queued");
+  $("#queue-chip").hidden = !(claudeOn() || anyQueued);
+  $("#queue-help").hidden = mineFilter !== "queued";
   const list = $("#mine-list"); list.replaceChildren();
   const live = Object.fromEntries(ranked.map((j) => [j.id, j]));
   const all = Object.fromEntries(feed.jobs.map((j) => [j.id, j]));
   const items = Object.entries(state.jobs).filter(([, v]) => v.s === mineFilter).sort((a, b) => b[1].t - a[1].t);
   if (!items.length) {
     list.append(el("div", { class: "empty" }, el("div", { class: "empty-icon" }, { saved: "☆", applied: "📨", hidden: "🙈" }[mineFilter]),
-      el("p", {}, { saved: "Nothing saved yet. Tap ☆ Save on a job to keep it here.", applied: "Jobs you apply to show up here, so you can keep track.", hidden: "No hidden jobs." }[mineFilter])));
+      el("p", {}, { saved: "Nothing saved yet. Tap ☆ Save on a job to keep it here.", applied: "Jobs you apply to show up here, so you can keep track.", hidden: "No hidden jobs.", queued: "Claude's queue is empty. Tap 🤖 Quick Apply with Claude on a job to add it." }[mineFilter])));
   }
   for (const [id, v] of items) {
     const j = live[id] || all[id] || { ...v.job, id };
@@ -483,11 +542,12 @@ document.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = () => {
   document.querySelectorAll("[data-filter]").forEach((x) => x.classList.toggle("on", x === b));
   renderJobs();
 }));
-document.querySelectorAll("[data-mine]").forEach((b) => (b.onclick = () => {
-  mineFilter = b.dataset.mine;
-  document.querySelectorAll("[data-mine]").forEach((x) => x.classList.toggle("on", x === b));
-  renderMine();
-}));
+document.querySelectorAll("[data-mine]").forEach((b) => (b.onclick = () => pickMine(b.dataset.mine)));
+$("#claude-mode").onchange = (e) => {
+  state.settings = { data: { ...(state.settings || {}).data, claude: e.target.checked }, t: Date.now() };
+  saveState(); renderJobs(); renderMine();
+  toast(e.target.checked ? (sync.token ? "🤖 Quick Apply now sends jobs to Claude" : "🤖 On. Now turn on sync below so jobs reach your PC") : "Quick Apply opens jobs again", 4000);
+};
 let qTimer; $("#q").addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(() => { shown = 30; renderJobs(); }, 200); });
 $("#sort").onchange = () => { shown = 30; renderJobs(); };
 $("#edit-prefs").onclick = () => startDraft({ ideas: prefs().words || [], skills: prefs().skills || [] }, false);
@@ -512,8 +572,10 @@ async function gh(path, opts = {}) {
 }
 function merge(a, b) {
   const newer = (x, y) => ((x || {}).t || 0) >= ((y || {}).t || 0) ? x || y : y;
-  const out = { jobs: { ...(a.jobs || {}) }, profile: newer(a.profile, b.profile), prefs: newer(a.prefs, b.prefs) };
+  const out = { jobs: { ...(a.jobs || {}) }, profile: newer(a.profile, b.profile), prefs: newer(a.prefs, b.prefs),
+    settings: newer(a.settings, b.settings), questions: { ...(a.questions || {}) } };
   for (const [id, v] of Object.entries(b.jobs || {})) if (!out.jobs[id] || v.t > out.jobs[id].t) out.jobs[id] = v;
+  for (const [id, v] of Object.entries(b.questions || {})) if (!out.questions[id] || v.t > out.questions[id].t) out.questions[id] = v;
   return Object.assign(blank(), out);
 }
 let syncing = false, syncTimer;
@@ -567,8 +629,29 @@ $("#wipe").onclick = () => {
   showSetup(1); toast("Deleted from this device");
 };
 
+// ---------- passcode (keeps strangers out; friends get the code from you) ----------
+const GATE_HASH = "2d48e7f090ea98d70def0d543f803abe34ddc9824b94242035b89860d5473b35";
+async function hashCode(code) {
+  const data = new TextEncoder().encode("jobfinder:" + code.trim().toLowerCase());
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const unlocked = () => localStorage.getItem("jf.unlocked") === GATE_HASH;
+function showGate() {
+  $("#gate").hidden = false; $("#setup").hidden = true; $("#app").hidden = true;
+  setTimeout(() => $("#gate-code").focus(), 50);
+}
+$("#gate-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if ((await hashCode($("#gate-code").value)) === GATE_HASH) {
+    localStorage.setItem("jf.unlocked", GATE_HASH);
+    $("#gate").hidden = true; $("#gate-code").value = ""; start();
+  } else { $("#gate-msg").textContent = "That passcode isn't right. Ask the person who shared this app."; }
+});
+
 // ---------- start ----------
 async function start() {
+  if (!unlocked()) { showGate(); return; }
+  $("#claude-mode").checked = claudeOn();
   try { feed = await (await fetch("jobs.json?d=" + Date.now(), { cache: "no-store" })).json(); }
   catch { /* offline: the service worker may still have yesterday's list */ }
   if (prefs().words && prefs().words.length) { showApp(); refresh(); }
