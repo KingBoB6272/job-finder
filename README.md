@@ -16,7 +16,16 @@ Anyone can use it: just share the link. **Each person's resume stays on their ow
 ## Share it
 Tap **↗ Share** at the top (or Settings → Share the link). Nobody can see anyone else's info.
 
+## Finding better matches
+- **🔄 Search now** (top of the Jobs page) checks every source right away, shows a progress bar, and puts new jobs first.
+- Each job card says **why** it matched, for example "Matches: IT support (title) · 8 mi away · part-time".
+- **Settings → 🎯 Match settings**: lowest match score, "never show" words, "must have" words, manager jobs on/off,
+  college degree, licenses you have, and extra employer job boards (Greenhouse, Lever, Ashby, SmartRecruiters, Paylocity links).
+- **Search more job sites** has a row for each of your job titles with Indeed, ZipRecruiter, Google Jobs and LinkedIn
+  already searched for your area, distance, and jobs posted in the last day.
+
 ## Check that the daily job search is running
+- The robot runs 3 times a day (5 AM, 11 AM, 5 PM Mississippi time).
 - The top bar shows when the list was last updated, and warns you if it's more than a day old.
 - **Settings → Daily job search** shows a green **✓ Running** and how many jobs each source found.
 - **See the daily search robot** opens GitHub. A green check ✓ means today's search worked. A red ✗ means it failed:
@@ -40,5 +49,7 @@ It fills in application forms with your answers. **It never clicks Submit and ne
 
 ## Where the jobs come from
 Remotive, Remote OK, Jobicy, Himalayas, and Arbeitnow (free public job APIs, credited in the app with links back),
-plus public employer job boards. Indeed, ZipRecruiter, Google Jobs, LinkedIn, Snagajob, and state job sites are **never** copied.
+plus employers' own public job lists: Oracle career sites (Memorial Hospital, Dollar General, AutoZone, Sherwin-Williams,
+Quest, Securitas), school districts on Frontline AppliTrack, SmartRecruiters, Greenhouse, Lever, Ashby and Paylocity.
+Each was checked: public, no key, and its robots.txt allows it. Sites that block robots stay as plain buttons. Indeed, ZipRecruiter, Google Jobs, LinkedIn, Snagajob, and state job sites are **never** copied.
 The search buttons just open them for you.
