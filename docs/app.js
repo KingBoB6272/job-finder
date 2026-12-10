@@ -458,6 +458,16 @@ function renderMine() {
   $("#queue-chip").hidden = !(claudeOn() || anyQueued);
   $("#queue-help").hidden = mineFilter !== "queued";
   const list = $("#mine-list"); list.replaceChildren();
+  const queuedIds = Object.keys(state.jobs).filter((id) => state.jobs[id].s === "queued");
+  if (mineFilter === "queued" && queuedIds.length) {
+    list.append(el("button", { class: "btn danger full", onclick: () => {
+      if (!confirm(`Remove all ${queuedIds.length} job${queuedIds.length > 1 ? "s" : ""} from Claude's queue?`)) return;
+      const t = Date.now();
+      for (const id of queuedIds) state.jobs[id] = { ...state.jobs[id], s: "", t, claude: null };
+      for (const [qid, q] of Object.entries(state.questions || {})) if (!q.a) delete state.questions[qid];
+      saveState(); renderJobs(); renderMine(); renderHeader(); toast("Queue cleared ✓");
+    } }, `🗑 Clear the queue (${queuedIds.length})`));
+  }
   if (mineFilter === "queued" && !sync.token) {
     list.append(el("div", { class: "questions" },
       el("h2", {}, "⚠ Claude can't see this queue yet"),
