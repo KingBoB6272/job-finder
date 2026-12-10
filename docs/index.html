@@ -18,6 +18,19 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- ============ PASSCODE ============ -->
+  <section id="gate" class="setup" hidden>
+    <form class="setup-card gate-card" id="gate-form">
+      <div class="logo" aria-hidden="true">🔐</div>
+      <h1>Job Finder</h1>
+      <p class="lead">This app is shared with friends only. Type the passcode you were given.</p>
+      <label for="gate-code">Passcode</label>
+      <input id="gate-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Passcode">
+      <p id="gate-msg" class="bad" role="alert"></p>
+      <button class="btn primary full big" type="submit">Open</button>
+    </form>
+  </section>
+
   <!-- ============ WELCOME / SETUP ============ -->
   <section id="setup" class="setup" hidden>
     <div class="setup-card">
@@ -141,11 +154,14 @@
 
       <!-- MY JOBS -->
       <section id="view-mine" class="view" hidden>
+        <div id="questions-box" hidden></div>
         <div class="chips">
           <button class="chip on" data-mine="saved">☆ Saved</button>
+          <button class="chip" data-mine="queued" id="queue-chip" hidden>🤖 Claude queue</button>
           <button class="chip" data-mine="applied">✓ Applied</button>
           <button class="chip" data-mine="hidden">Hidden</button>
         </div>
+        <p id="queue-help" class="hint" hidden>Jobs waiting for Claude. On your PC, open Claude and say <b>"do my apply queue"</b>. Claude fills each application, asks here if it needs info, and asks you before submitting.</p>
         <div id="mine-list" class="cards"></div>
       </section>
 
@@ -195,6 +211,11 @@
             <button class="btn" id="sync-now">Sync now</button>
             <button class="btn" id="sync-off">Turn off</button>
           </div>
+        </div>
+        <div class="panel">
+          <h2>🤖 Claude apply helper</h2>
+          <p class="hint">For people who use Claude on their own computer. When this is on, <b>Quick Apply sends the job to your Claude queue</b> instead of opening it. Then open Claude on your PC and say <b>"do my apply queue"</b>. Needs sync (below) turned on so your phone's queue reaches your PC.</p>
+          <label class="switch"><input type="checkbox" id="claude-mode"><span>Send Quick Apply to Claude</span></label>
         </div>
         <div class="panel">
           <h2>Daily job search</h2>
