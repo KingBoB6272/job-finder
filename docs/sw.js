@@ -1,5 +1,5 @@
 // Lets the app open fast and work offline. Job list is always fetched fresh when online.
-const CACHE = "jobfinder-v4";
+const CACHE = "jobfinder-v5";
 const SHELL = ["./", "index.html", "style.css", "app.js", "resume.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
