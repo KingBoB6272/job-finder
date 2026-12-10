@@ -5,7 +5,7 @@
 // ---------- storage ----------
 const STATE_KEY = "jf.state", SYNC_KEY = "jf.sync";
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-const blank = () => ({ jobs: {}, profile: { data: {}, t: 0 }, prefs: { data: {}, t: 0 }, settings: { data: {}, t: 0 }, questions: {} });
+const blank = () => ({ jobs: {}, profile: { data: {}, t: 0 }, prefs: { data: {}, t: 0 }, settings: { data: {}, t: 0 }, questions: {}, replies: {} });
 let state = Object.assign(blank(), load(STATE_KEY, {}));
 let sync = load(SYNC_KEY, { token: "", gistId: "", last: 0 });
 const saveState = (fromSync) => { localStorage.setItem(STATE_KEY, JSON.stringify(state)); if (!fromSync) scheduleSync(); };
@@ -372,6 +372,8 @@ function card(job) {
       job.posted ? el("span", { class: "pill muted" }, "📅 " + ago(job.posted)) : null),
     job.hits && job.hits.length ? el("div", { class: "hits" }, el("span", { class: "hits-label" }, "Your skills:"), job.hits.slice(0, 5).map((h) => el("span", { class: "hit" }, "✓ " + h))) : null,
     s === "queued" ? claudeBox(job) : null,
+    ...repliesFor(job.id).map((r) => el("div", { class: "claude-status " + (REPLY_WORDS[r.kind] || REPLY_WORDS.other)[1] },
+      "📬 " + (REPLY_WORDS[r.kind] || REPLY_WORDS.other)[0], el("div", { style: "font-weight:500" }, r.summary))),
     el("button", { class: "btn primary full quick", onclick: () => quickApply(job) }, claudeOn() ? (s === "queued" ? "🤖 In Claude's queue" : "🤖 Quick Apply with Claude") : "⚡ Quick Apply"),
     el("div", { class: "mini-row" },
       el("button", { class: "mini" + (s === "saved" ? " on" : ""), onclick: () => mark(job, "saved") }, el("span", { "aria-hidden": "true" }, s === "saved" ? "★" : "☆"), s === "saved" ? "Saved" : "Save"),
@@ -427,7 +429,8 @@ function renderQuestions() {
   const open = Object.entries(state.questions || {}).filter(([, q]) => !q.a).sort((a, b) => a[1].t - b[1].t);
   box.hidden = !open.length; box.replaceChildren();
   const tab = document.querySelector('.tab[data-view="mine"]');
-  if (tab) tab.dataset.badge = open.length;
+  const newReplies = Object.values(state.replies || {}).filter((r) => !r.seen).length;
+  if (tab) tab.dataset.badge = open.length + newReplies;
   if (!open.length) return;
   box.append(el("div", { class: "questions" },
     el("h2", {}, `❓ Claude has ${open.length} question${open.length > 1 ? "s" : ""} for you`),
@@ -446,6 +449,25 @@ function renderQuestions() {
         } }, "Save answer"));
     })));
 }
+// ---------- email replies (Claude reads your email when you ask and adds them here) ----------
+const REPLY_WORDS = {
+  interview: ["They want to interview you!", "good"], offer: ["Job offer!", "good"],
+  "next-step": ["Next step needed", "warn"], received: ["Application received", ""],
+  rejected: ["Not moving forward", "warn"], other: ["Message from employer", ""],
+};
+const repliesFor = (jobId) => Object.values(state.replies || {}).filter((r) => r.jobId === jobId).sort((a, b) => b.t - a.t);
+function replyCard(id, r) {
+  const [words, tone] = REPLY_WORDS[r.kind] || REPLY_WORDS.other;
+  return el("article", { class: "card" },
+    el("div", { class: "claude-status " + tone }, (r.seen ? "📬 " : "🆕 ") + words),
+    el("h3", {}, r.title || r.company || "Email reply"),
+    el("div", { class: "hint" }, [r.company, r.from, r.date].filter(Boolean).join(" · ")),
+    el("p", {}, r.summary),
+    r.url ? el("a", { class: "btn full", href: safeUrl(r.url), target: "_blank", rel: "noopener" }, "Open the email ↗") : null,
+    r.seen ? null : el("button", { class: "btn primary full", onclick: () => {
+      state.replies[id] = { ...r, seen: true, t: Date.now() }; saveState(); renderMine();
+    } }, "Got it"));
+}
 function pickMine(which) {
   mineFilter = which;
   document.querySelectorAll("[data-mine]").forEach((x) => x.classList.toggle("on", x.dataset.mine === which));
@@ -458,6 +480,16 @@ function renderMine() {
   $("#queue-chip").hidden = !(claudeOn() || anyQueued);
   $("#queue-help").hidden = mineFilter !== "queued";
   const list = $("#mine-list"); list.replaceChildren();
+  const replies = Object.entries(state.replies || {});
+  const unseen = replies.filter(([, r]) => !r.seen).length;
+  $("#replies-chip").hidden = !replies.length;
+  $("#replies-chip").textContent = "📬 Replies" + (unseen ? ` (${unseen} new)` : "");
+  if (mineFilter === "replies") {
+    list.append(el("p", { class: "hint" }, "Answers from employers that Claude found in your email. On your PC, tell Claude \"check my job emails\" to look for new ones."));
+    if (!replies.length) list.append(el("div", { class: "empty" }, el("div", { class: "empty-icon" }, "📭"), el("p", {}, "No replies yet.")));
+    for (const [id, r] of replies.sort((a, b) => (a[1].seen - b[1].seen) || (b[1].t - a[1].t))) list.append(replyCard(id, r));
+    return;
+  }
   const queuedIds = Object.keys(state.jobs).filter((id) => state.jobs[id].s === "queued");
   if (mineFilter === "queued" && queuedIds.length) {
     list.append(el("button", { class: "btn danger full", onclick: () => {
@@ -591,7 +623,8 @@ async function gh(path, opts = {}) {
 function merge(a, b) {
   const newer = (x, y) => ((x || {}).t || 0) >= ((y || {}).t || 0) ? x || y : y;
   const out = { jobs: { ...(a.jobs || {}) }, profile: newer(a.profile, b.profile), prefs: newer(a.prefs, b.prefs),
-    settings: newer(a.settings, b.settings), questions: { ...(a.questions || {}) } };
+    settings: newer(a.settings, b.settings), questions: { ...(a.questions || {}) }, replies: { ...(a.replies || {}) } };
+  for (const [id, v] of Object.entries(b.replies || {})) if (!out.replies[id] || v.t > out.replies[id].t) out.replies[id] = v;
   for (const [id, v] of Object.entries(b.jobs || {})) if (!out.jobs[id] || v.t > out.jobs[id].t) out.jobs[id] = v;
   for (const [id, v] of Object.entries(b.questions || {})) if (!out.questions[id] || v.t > out.questions[id].t) out.questions[id] = v;
   return Object.assign(blank(), out);
