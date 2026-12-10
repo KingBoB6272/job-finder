@@ -95,11 +95,45 @@ def us_friendly(loc):
     return (not loc) or bool(US_OK.search(loc))
 
 
+FULL_TIME = re.compile(r"\bfull[\s-]?time\b|\bpermanent\b", re.I)
+PART_TIME = re.compile(r"\bpart[\s-]?time\b|\bprn\b|\bper diem\b|\bseasonal\b|\bon[\s-]?call\b|\bflexible hours\b", re.I)
+# "2+ years of experience", "minimum 3 years experience", "1-2 years' related experience", "at least one year of experience"
+NUM = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
+EXP_YEARS = re.compile(
+    rf"(?:at least|minimum(?: of)?|min\.?)?\s*{NUM}\s*(?:\+|plus)?\s*(?:(?:-|–|to|or)\s*{NUM}\s*)?(?:years?|yrs?)['’]?\s*"
+    r"(?:of\s+)?(?:[\w/&-]+\s+){0,4}?(?:experience|exp\b)", re.I)
+EXP_WORDS = re.compile(r"\bexperience (?:is )?required\b|\brequires? (?:prior |previous )?experience\b|"
+                       r"\bproven (?:track record|experience)\b|\bexperienced (?:professional|technician|analyst|engineer)\b", re.I)
+SENIOR_LEVELS = re.compile(r"senior|mid[\s-]?(?:senior|level|weight)|experienced|lead|manager|director|executive|expert", re.I)
+
+
+def hard_block(title, jtype, fulltext, level):
+    """Returns why a job is thrown out, or '' to keep it. Rules are switched on in config.json."""
+    rules = CONFIG.get("hardFilters", {})
+    if rules.get("noFullTime"):
+        if FULL_TIME.search(jtype) and not PART_TIME.search(jtype):
+            return "full-time"
+        if not jtype and FULL_TIME.search(title + " " + fulltext) and not PART_TIME.search(title + " " + fulltext):
+            return "full-time"
+    if rules.get("noExperienceNeeded"):
+        lowered = " " + title.lower() + " "
+        if any(w in lowered for w in CONFIG["seniorWords"]) and "shift lead" not in lowered:
+            return "senior title"
+        if level and SENIOR_LEVELS.search(level):
+            return "needs experience"
+        if EXP_YEARS.search(fulltext) or EXP_WORDS.search(fulltext):
+            return "needs experience"
+    return ""
+
+
 def job(source, title, company, url, *, location="", remote=False, date="", pay="", jtype="",
-        desc="", lat=None, lon=None, source_url=""):
+        desc="", lat=None, lon=None, source_url="", level=""):
     title = strip_html(title)
     company = strip_html(company) or "Unknown company"
+    jtype_clean = (jtype or "").replace("_", "-").lower()
+    blocked = hard_block(title, jtype_clean, strip_html(desc), level or "")
     return {
+        "_block": blocked,
         "id": hashlib.sha1(f"{source}|{url}".encode()).hexdigest()[:12],
         "title": title,
         "company": company,
@@ -108,7 +142,7 @@ def job(source, title, company, url, *, location="", remote=False, date="", pay=
         "remote": bool(remote),
         "posted": iso(date),
         "pay": pay,
-        "type": (jtype or "").replace("_", "-").lower(),
+        "type": jtype_clean,
         "desc": strip_html(desc)[:600],
         "source": source,
         "sourceUrl": source_url,
@@ -158,6 +192,7 @@ def jobicy():
                        pay=money(j.get("salaryMin"), j.get("salaryMax"), j.get("salaryPeriod"), j.get("salaryCurrency")),
                        jtype=", ".join(j.get("jobType") or []),
                        desc=(j.get("jobLevel") or "") + " " + (j.get("jobExcerpt") or ""),
+                       level=j.get("jobLevel") or "",
                        source_url="https://jobicy.com"))
     return out
 
@@ -177,6 +212,7 @@ def himalayas():
                            pay=money(j.get("minSalary"), j.get("maxSalary"), j.get("salaryPeriod"), j.get("currency")),
                            jtype=j.get("employmentType"),
                            desc=" ".join(j.get("seniority") or []) + " " + (j.get("excerpt") or ""),
+                           level=" ".join(j.get("seniority") or []),
                            source_url="https://himalayas.app"))
         time.sleep(1)
     return out
@@ -212,6 +248,7 @@ def smartrecruiters(emp):
                            desc=" ".join(filter(None, [(j.get("experienceLevel") or {}).get("label"),
                                                        (j.get("function") or {}).get("label"),
                                                        (j.get("department") or {}).get("label")])),
+                           level=(j.get("experienceLevel") or {}).get("label", ""),
                            lat=float(loc["latitude"]) if loc.get("latitude") else None,
                            lon=float(loc["longitude"]) if loc.get("longitude") else None,
                            source_url=f"https://jobs.smartrecruiters.com/{emp['id']}"))
@@ -330,8 +367,13 @@ def main():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     cutoff = datetime.now(timezone.utc).timestamp() - MAX_AGE_DAYS * 86400
     keep, by_key, by_url = [], {}, {}
+    removed = {}
     for j in results:
         if not j["title"] or not j["url"]:
+            continue
+        why_out = j.pop("_block", "")
+        if why_out:  # hard filter: never shown
+            removed[why_out] = removed.get(why_out, 0) + 1
             continue
         place(j)
         score(j)
@@ -365,11 +407,13 @@ def main():
         "careerPages": CONFIG["careerPages"],
         "searchWords": CONFIG["searchWords"],
         "jobType": CONFIG["jobType"],
+        "filteredOut": removed,
         "jobs": keep,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     local = sum(1 for j in keep if j["local"])
+    print(f"Hard filters removed: {removed}")
     print(f"Saved {len(keep)} jobs ({local} local, {len(keep) - local} remote) to {OUT}")
     if not any(s["ok"] for s in status.values()):
         sys.exit("Every job source failed.")
