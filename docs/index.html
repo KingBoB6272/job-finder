@@ -204,6 +204,12 @@
           <h2>Sync your phone and computer</h2>
           <p class="hint">Optional. Keeps your saved and applied jobs and your apply kit the same on all your devices. Needs a free GitHub account and a "gist" key (starts with <code>ghp_</code>).</p>
           <p id="sync-state" class="big-state">Sync is off.</p>
+          <ol class="steps">
+            <li><a class="btn" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Job%20Finder%20sync" target="_blank" rel="noopener">🔑 Get my key on GitHub ↗</a></li>
+            <li>Sign in if asked. Set <b>Expiration</b> to <b>No expiration</b>, scroll down, and click <b>Generate token</b>.</li>
+            <li>Copy the key (starts with <code>ghp_</code>), come back here, paste it below, and tap <b>Turn on sync</b>.</li>
+            <li>Use the <b>same key</b> on your other device.</li>
+          </ol>
           <label for="sync-token">GitHub gist key</label>
           <input id="sync-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
           <div class="row">
